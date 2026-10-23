@@ -1,0 +1,68 @@
+# invest-agent
+
+A personal, low-turnover portfolio-maintenance assistant for Canadian investors. It runs **offline** in
+**paper** or **manual-proposal** mode: it imports your account exports, reconciles them, checks them against
+*your* written investment policy, and proposes orders that **you** review and enter yourself.
+
+> **It does not trade through Wealthsimple.** No authorised third-party integration exists, and Wealthsimple
+> expects its platform to be used "without the use of electronic aids (such as APIs, algorithms ...)". See
+> [docs/broker_feasibility.md](docs/broker_feasibility.md). Nothing here promises profitability, capital
+> protection or any tax outcome. Policy checks are your portfolio rules, **not** CRA tests.
+
+The included configuration is a **hypothetical paper portfolio** of synthetic instruments (exchange `SIM`).
+It is not a recommendation.
+
+## Setup
+```bash
+uv venv --python 3.13 .venv
+uv pip install --python .venv/bin/python -e ".[dev]"
+.venv/bin/python -m pytest -q          # 100+ unit, integration and property-based tests; synthetic data only
+```
+
+## Quick start (hypothetical paper portfolio)
+```bash
+IA=".venv/bin/invest-agent"; C=examples/paper-config.toml
+$IA init
+$IA register --config $C
+$IA generate-sample-data --out-dir var/sample-data            # SYNTHETIC prices/FX
+$IA load-prices --prices var/sample-data/prices.synthetic.parquet --fx var/sample-data/fx.synthetic.csv
+$IA import-holdings --config $C --file examples/holdings.sample.csv --as-of 2026-10-23T09:00:00-04:00
+$IA review --config $C                                         # writes reports/review-*.md
+$IA approve --config $C --proposal PRP-... --hash <hash from report> --approver me
+$IA paper-submit --config $C --proposal PRP-...                # PAPER mode only; starts paused, recovers, reconciles
+$IA paper-fill --config $C --order ORD-... --quantity 10 --price 20.50
+$IA status
+$IA backtest --config $C                                       # strategy vs. 3 baselines on SYNTHETIC data
+$IA tax-report --config $C --activity examples/activity.sample.csv --account-type paper-nonreg-1=NON_REGISTERED
+$IA activity-report --config $C --activity examples/activity.sample.csv --end 2025-12-31 --mean-value 20000
+$IA backup --dest backups/state.db && $IA verify-backup --file backups/state.db
+$IA kill-switch on
+```
+For manual mode with a real account: set `mode = "MANUAL"`, export a holdings report from Wealthsimple
+yourself, confirm the column mapping (`importers.HoldingsMapping`), and after entering an order in the app
+run `record-fill`. Keep real exports in `private/` (git-ignored) or outside the repository.
+
+## Documents
+| Document | Contents |
+|---|---|
+| [docs/broker_feasibility.md](docs/broker_feasibility.md) | What Wealthsimple permits; capability matrix; evidence |
+| [docs/tax_considerations.md](docs/tax_considerations.md) | TFSA/FHSA/RRSP/RRIF/non-registered considerations, sources and their status, open questions |
+| [docs/accountant_checklist.md](docs/accountant_checklist.md) | One page to bring to a tax professional |
+| [docs/architecture.md](docs/architecture.md) | Components, schemas, state machine, execution protocol, strategy, backtest |
+| [docs/prior_art.md](docs/prior_art.md) | Bounded review of 9 projects; lessons adopted and rejected |
+| [docs/runbook.md](docs/runbook.md) | Kill switch, crash recovery, frozen orders, mismatches, backups |
+| [docs/capabilities.md](docs/capabilities.md) | Implemented / simulated / unsupported / blocked |
+| [docs/dependencies.md](docs/dependencies.md) | Pinned versions and licenses |
+| [docs/samples/](docs/samples/) | Sample review, backtest, tax and activity reports (hypothetical) |
+
+## Security notes
+- No credentials are requested or stored. Never put passwords, MFA codes, your SIN or account numbers in
+  config, exports or prompts.
+- Future data or model keys go in the OS keychain (`secretstore.py`). The research module cannot import
+  secrets, policy, approvals, execution or broker code (enforced by tests).
+- `.gitignore` excludes databases, `var/`, `reports/`, `backups/`, `private/` and typical export filenames.
+
+## Limitations
+Holdings-export column names are unverified. There is no real market-data vendor. Corporate actions are not
+yet applied to the live ledger. The backtest uses synthetic data, so results show the mechanics, not
+evidence of performance. See [docs/capabilities.md](docs/capabilities.md).

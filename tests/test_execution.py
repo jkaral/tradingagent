@@ -304,3 +304,21 @@ def test_rejection_releases_reservation(world):
     r = world.service().submit(p.proposal_id)
     assert r.state is OrderState.REJECTED
     assert active_reservations(world) == []
+
+
+def test_live_blocked_even_if_broker_claims_authorization(world):
+    """Invariant: no live submission without verified permission evidence and a complete policy."""
+    from invest_agent.broker.base import Capability, CapabilityStatus
+
+    class ClaimsAuthorized(PaperBroker):
+        def capabilities(self):
+            return {c: CapabilityStatus.SUPPORTED_AUTHORIZED for c in Capability}
+
+    b = ClaimsAuthorized(cash=dict(world.broker.cash), positions=dict(world.broker.positions))
+    p = make_proposal(world, "HYP-CA-BOND", Side.BUY, D("10"))
+    approve_p(world, p)
+    world.cfg = replace(world.cfg, account=world.cfg.account.model_copy(update={"mode": OperationalMode.LIVE}))
+    r = world.service(broker=b).submit(p.proposal_id)
+    assert r.order_id is None
+    assert {"UNVERIFIED_INTEGRATION_PERMISSION", "HYPOTHETICAL_ACCOUNT", "POLICY_INCOMPLETE_FOR_LIVE"} <= set(r.decision.reasons)
+    assert b.submit_calls == 0

@@ -249,6 +249,24 @@ def cmd_cancel(args):
     print(f"{r.state}: {r.message}")
 
 
+def cmd_resolve_frozen(args):
+    """After checking the broker yourself: --absent (order never reached the broker), or
+    --broker-order-id (paper mode: read that order's real status from the paper broker)."""
+    conn = _db(args)
+    cfg = load_config(args.config)
+    broker = _paper_broker(args, cfg, conn) if args.broker_order_id else WealthsimpleStub()
+    svc = _service(conn, cfg, broker, args)
+    if args.absent:
+        state = svc.resolve_frozen(args.order, broker_has_order=False, actor="user:cli")
+    elif args.broker_order_id:
+        state = svc.resolve_frozen(args.order, broker_has_order=True, actor="user:cli",
+                                   broker_status=broker.get_order(args.broker_order_id))
+        save_state(broker, args.paper_state)
+    else:
+        raise SystemExit("specify --absent or --broker-order-id")
+    print(f"{args.order}: {state}")
+
+
 def cmd_record_fill(args):
     conn = _db(args)
     cfg = load_config(args.config)
@@ -435,6 +453,12 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--fees", default="0")
     s.add_argument("--filled-at")
     s.add_argument("--partial", action="store_true")
+    s = add("resolve-frozen", cmd_resolve_frozen, help="resolve a FROZEN_FOR_REVIEW order after checking the broker")
+    s.add_argument("--config", required=True)
+    s.add_argument("--order", required=True)
+    s.add_argument("--absent", action="store_true")
+    s.add_argument("--broker-order-id")
+    s.add_argument("--paper-state", default=DEFAULT_PAPER)
     s = add("kill-switch", cmd_kill_switch, help="block (on) or allow (off) new submissions")
     s.add_argument("state", choices=["on", "off"])
     add("status", cmd_status, help="show switches, open orders, reservations, audit chain")
