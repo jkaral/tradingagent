@@ -1,0 +1,118 @@
+# =====================================================================
+# HYPOTHETICAL PAPER PORTFOLIO - for development and demonstration only.
+# The instruments below are synthetic placeholders (exchange "SIM"); they
+# are not real securities and not recommendations. Target weights, bands
+# and limits are illustrative portfolio-management settings, NOT CRA
+# thresholds and NOT personalised advice. Replace them with your own
+# user-approved values before any non-paper use.
+# Decimal values are quoted strings on purpose (TOML floats are rejected).
+# =====================================================================
+
+[account]
+account_id = "paper-tfsa-1"            # internal pseudonymous id, never a broker account number
+owner_pseudonym = "owner-A"
+broker = "PAPER"
+account_type = "TFSA"                  # hypothetical; replace with your real account type
+base_currency = "CAD"
+permitted_asset_classes = ["ETF"]
+mode = "PAPER"
+policy_version = "hyp-2026.10.1"
+hypothetical = true
+# broker_permission_evidence is intentionally absent: no authorisation exists.
+
+[policy]
+version = "hyp-2026.10.1"
+hypothetical = true
+approved_at = "2026-10-23T12:00:00Z"   # approval of the HYPOTHETICAL policy for paper use only
+approved_by = "owner-A (hypothetical)"
+cash_target = "0.05"
+cash_reserve_min = "500"
+review_schedule = "MONTHLY"
+rebalance_band_abs = "0.05"            # sell-side rebalancing only beyond +/-5 percentage points
+allow_rebalancing_sales = true
+min_order_notional = "100"
+max_order_notional = "10000"
+min_holding_days = 30                  # operational rule only; NOT a tax safe harbour
+allowed_order_types = ["LIMIT"]
+limit_price_tolerance_bps = "25"
+max_spread_bps = "50"
+max_price_age_hours = "96"             # covers weekends + one holiday for end-of-day data
+max_fx_age_hours = "96"
+min_avg_daily_volume = "10000"
+drawdown_review_threshold = "0.20"     # pauses NEW proposals for review; never liquidates
+approval_ttl_hours = "24"
+proposal_ttl_hours = "72"
+exception_rules = ["Any exception requires a new policy version approved by the owner."]
+
+[policy.targets]
+"HYP-CA-EQ" = "0.30"
+"HYP-US-EQ" = "0.25"
+"HYP-INTL-EQ" = "0.15"
+"HYP-CA-BOND" = "0.25"
+
+[policy.max_weight]
+"HYP-CA-EQ" = "0.40"
+"HYP-US-EQ" = "0.35"
+"HYP-INTL-EQ" = "0.25"
+"HYP-CA-BOND" = "0.35"
+
+[[policy.rolling_limits]]
+window_days = 30
+quantity = "ORDER_COUNT"
+maximum = "8"
+definition = "Orders submitted (any side, incl. open/partial/unknown) with trade date in the last 30 calendar days, including the proposed one."
+
+[[policy.rolling_limits]]
+window_days = 365
+quantity = "GROSS_TRADED_FRACTION"
+maximum = "0.60"
+definition = "Sum of absolute order notional (CAD) over the last 365 calendar days divided by mean recorded portfolio value over the same window."
+
+[costs]
+fx_cost_bps = "150"                    # ASSUMPTION for USD trades without a USD account; verify your plan
+assumed_half_spread_bps = "5"
+slippage_bps = "5"
+[costs.commission_per_order]
+CAD = "0"
+USD = "0"
+
+[[instruments]]
+instrument_id = "HYP-CA-EQ"
+symbol = "HCEQ"
+exchange = "SIM"
+currency = "CAD"
+asset_class = "ETF"
+trading_calendar = "SIM"
+tick_size = "0.01"
+quantity_increment = "1"
+fractional_order_types = ["MARKET"]
+
+[[instruments]]
+instrument_id = "HYP-US-EQ"
+symbol = "HUEQ"
+exchange = "SIM-US"
+currency = "USD"
+asset_class = "ETF"
+trading_calendar = "SIM"
+tick_size = "0.01"
+quantity_increment = "1"
+
+[[instruments]]
+instrument_id = "HYP-INTL-EQ"
+symbol = "HIEQ"
+exchange = "SIM"
+currency = "CAD"
+asset_class = "ETF"
+trading_calendar = "SIM"
+tick_size = "0.01"
+quantity_increment = "1"
+
+[[instruments]]
+instrument_id = "HYP-CA-BOND"
+symbol = "HCBD"
+exchange = "SIM"
+currency = "CAD"
+asset_class = "ETF"
+trading_calendar = "SIM"
+tick_size = "0.01"
+quantity_increment = "1"

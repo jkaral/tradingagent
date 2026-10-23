@@ -1,0 +1,9 @@
+transaction_id,account_id,trade_date,settlement_date,kind,symbol,exchange,quantity,price,gross_amount,fees,currency,fx_rate_to_cad
+T001,paper-nonreg-1,2025-01-10,2025-01-13,BUY,HCEQ,SIM,100,28.00,2800.00,0,CAD,
+T002,paper-nonreg-1,2025-03-03,2025-03-04,BUY,HCEQ,SIM,50,30.00,1500.00,0,CAD,
+T003,paper-nonreg-1,2025-04-15,2025-04-16,DIVIDEND,HCEQ,SIM,0,0,45.00,0,CAD,
+T004,paper-nonreg-1,2025-06-30,2025-06-30,ROC,HCEQ,SIM,0,0,30.00,0,CAD,
+T005,paper-nonreg-1,2025-09-02,2025-09-03,SELL,HCEQ,SIM,60,26.00,1560.00,0,CAD,
+T006,paper-nonreg-1,2025-09-20,2025-09-22,BUY,HCEQ,SIM,40,25.50,1020.00,0,CAD,
+T007,paper-nonreg-1,2025-05-01,2025-05-02,BUY,HUEQ,SIM-US,20,50.00,1000.00,1.00,USD,1.3700
+T008,paper-nonreg-1,2025-11-05,2025-11-06,SELL,HUEQ,SIM-US,10,55.00,550.00,1.00,USD,1.4000

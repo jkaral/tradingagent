@@ -1,0 +1,26 @@
+# Environments and caches
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.hypothesis/
+*.egg-info/
+build/
+dist/
+
+# Operational state, exports and secrets must never be committed
+*.db
+*.db-journal
+*.db-wal
+*.sqlite
+var/
+backups/
+reports/
+private/
+exports/
+*.env
+.env*
+secrets*
+# Real account exports: keep them outside the repo, or in private/
+*holdings-report*.csv
+*activities-export*.csv
