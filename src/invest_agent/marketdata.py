@@ -118,7 +118,7 @@ def validate_series(observations: list[MarketObservation], max_gap_days: int = 7
 
 PRICE_COLUMNS = [
     "instrument_id", "observed_at", "available_at", "currency", "open", "high", "low",
-    "close", "volume", "bid", "ask", "provider", "dataset_version", "adjustment",
+    "close", "volume", "bid", "ask", "provider", "dataset_version", "adjustment", "quality_flags",
 ]
 
 
@@ -154,6 +154,7 @@ def read_prices_csv(path: str | Path, ingested_at: datetime) -> list[MarketObser
                     volume=_opt(row.get("volume")),
                     bid=_opt(row.get("bid")),
                     ask=_opt(row.get("ask")),
+                    quality_flags=tuple(f for f in (row.get("quality_flags") or "").split(";") if f),
                 )
             )
     return out
@@ -196,6 +197,7 @@ def write_prices_csv(path: str | Path, observations: list[MarketObservation]) ->
                 "provider": o.provider,
                 "dataset_version": o.dataset_version,
                 "adjustment": o.adjustment.value,
+                "quality_flags": ";".join(o.quality_flags),
             })
 
 
@@ -216,13 +218,14 @@ def write_prices_parquet(path: str | Path, observations: list[MarketObservation]
         cols["provider"].append(o.provider)
         cols["dataset_version"].append(o.dataset_version)
         cols["adjustment"].append(o.adjustment.value)
+        cols["quality_flags"].append(list(o.quality_flags))
         cols["content_hash"].append(o.content_hash)
     schema = pa.schema(
         [("instrument_id", pa.string()), ("observed_at", pa.timestamp("us", tz="UTC")),
          ("available_at", pa.timestamp("us", tz="UTC")), ("currency", pa.string())]
         + [(k, pa.string()) for k in ("open", "high", "low", "close", "volume", "bid", "ask")]
         + [("provider", pa.string()), ("dataset_version", pa.string()),
-           ("adjustment", pa.string()), ("content_hash", pa.string())]
+           ("adjustment", pa.string()), ("quality_flags", pa.list_(pa.string())), ("content_hash", pa.string())]
     )
     pq.write_table(pa.table(dict(cols), schema=schema), str(path))
 
@@ -236,7 +239,7 @@ def read_prices_parquet(path: str | Path, ingested_at: datetime) -> list[MarketO
         o = MarketObservation(
             instrument_id=r["instrument_id"], observed_at=r["observed_at"], available_at=r["available_at"],
             ingested_at=ingested_at, provider=r["provider"], dataset_version=r["dataset_version"],
-            adjustment=r["adjustment"], currency=r["currency"],
+            adjustment=r["adjustment"], currency=r["currency"], quality_flags=tuple(r.get("quality_flags") or ()),
             **{k: _opt(r[k]) for k in ("open", "high", "low", "volume", "bid", "ask")},
             close=to_decimal(r["close"]),
         )

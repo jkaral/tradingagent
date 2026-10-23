@@ -54,7 +54,7 @@ def _existing(conn: sqlite3.Connection, account_id: str, key: str):
 
 def _load_proposals(conn, run_id: str) -> list[TradeProposal]:
     return [TradeProposal.model_validate_json(r[0]) for r in
-            conn.execute("SELECT proposal_json FROM proposals WHERE review_run_id=? ORDER BY proposal_id", (run_id,))]
+            conn.execute("SELECT proposal_json FROM proposals WHERE review_run_id=? ORDER BY rowid", (run_id,))]
 
 
 def run_review(

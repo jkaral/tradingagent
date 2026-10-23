@@ -35,6 +35,7 @@ from .approvals import latest_approval, load_proposal
 from .broker.base import (
     BrokerAdapter,
     BrokerCapabilityError,
+    BrokerFill,
     BrokerOrderRequest,
     BrokerOrderStatus,
     BrokerRejected,
@@ -267,6 +268,73 @@ class ExecutionService:
         finally:
             with transaction(self.conn):
                 self._release_lock()
+
+    def record_manual_execution(self, proposal_id: str, *, quantity: Decimal, price: Decimal, fees: Decimal,
+                                filled_at: datetime, actor: str, complete: bool = True) -> SubmitResult:
+        """MANUAL mode: record an order the USER entered at the broker themselves.
+
+        This records facts; it is not an execution path. Deviations from the
+        approved proposal (no valid approval, more quantity, worse price) are
+        recorded as policy exceptions in the audit log, not silently accepted.
+        """
+        now = self.clock()
+        with transaction(self.conn):
+            proposal, stored_hash, status = load_proposal(self.conn, proposal_id)
+            approval = latest_approval(self.conn, proposal_id)
+            exceptions = []
+            if approval is None or approval.revoked_at is not None or not (approval.approved_at <= filled_at <= approval.expires_at):
+                exceptions.append("EXECUTED_WITHOUT_VALID_APPROVAL")
+            if quantity > proposal.quantity:
+                exceptions.append("QUANTITY_ABOVE_PROPOSAL")
+            if proposal.limit_price is not None and (
+                (proposal.side is Side.BUY and price > proposal.limit_price)
+                or (proposal.side is Side.SELL and price < proposal.limit_price)):
+                exceptions.append("PRICE_OUTSIDE_PROPOSED_LIMIT")
+            row = self.conn.execute("SELECT order_id FROM orders WHERE proposal_id=?", (proposal_id,)).fetchone()
+            if row is None:
+                order_id = f"ORD-{uuid.uuid4().hex[:12]}"
+                self.conn.execute(
+                    "INSERT INTO orders(order_id, client_order_id, proposal_id, approval_id, account_id, instrument_id,"
+                    " side, order_type, quantity, limit_price, est_notional_base, state, broker, submit_attempts,"
+                    " created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                    (order_id, f"IA-{stored_hash[:24]}", proposal_id,
+                     approval.approval_id if approval else self._placeholder_approval(proposal, now),
+                     self.account.account_id, proposal.instrument_id, proposal.side.value, proposal.order_type.value,
+                     str(max(quantity, proposal.quantity)),
+                     None if proposal.limit_price is None else str(proposal.limit_price),
+                     str(proposal.est_notional_base), OrderState.SUBMITTING.value, "MANUAL", 1, iso(now), iso(now)))
+                self.conn.execute("INSERT INTO order_transitions(order_id, from_state, to_state, reason, at) VALUES (?,?,?,?,?)",
+                                  (order_id, None, OrderState.SUBMITTING.value, f"{actor}: entered manually at broker", iso(now)))
+                self.conn.execute("UPDATE proposals SET status='EXECUTED' WHERE proposal_id=?", (proposal_id,))
+                prior_fills: tuple = ()
+            else:
+                order_id = row["order_id"]
+                prior_fills = tuple(
+                    BrokerFill(r["broker_fill_id"], to_decimal(r["quantity"]), to_decimal(r["price"]),
+                               to_decimal(r["fees"]), datetime.fromisoformat(r["filled_at"]))
+                    for r in self.conn.execute("SELECT * FROM fills WHERE order_id=?", (order_id,)))
+            n = len(prior_fills) + 1
+            fill = BrokerFill(f"MANUAL-{order_id}-{n}", quantity, price, fees, filled_at)
+            fills = prior_fills + (fill,)
+            filled = sum((f.quantity for f in fills), ZERO)
+            st = BrokerOrderStatus(broker_order_id=f"MANUAL-{order_id}", client_order_id=f"IA-{stored_hash[:24]}",
+                                   status="FILLED" if complete else "PARTIALLY_FILLED", filled_quantity=filled, fills=fills)
+            state = self._apply_status(order_id, st, now)
+            audit.record(self.conn, actor=actor, event_type="MANUAL_EXECUTION_RECORDED", now=now,
+                         input_refs=(proposal_id,), output_refs=(order_id,), policy_version=self.policy.version,
+                         reasons=tuple(exceptions), payload={"policy_exception": bool(exceptions)})
+        return SubmitResult(order_id, state, None, "recorded" + (f" with exceptions {exceptions}" if exceptions else ""))
+
+    def _placeholder_approval(self, proposal, now) -> str:
+        """Orders need an approval row; a manual execution without one is recorded
+        against an explicit 'UNAPPROVED' marker approval so the gap stays visible."""
+        aid = f"APR-NONE-{proposal.proposal_id}"
+        self.conn.execute(
+            "INSERT OR IGNORE INTO approvals(approval_id, proposal_id, proposal_hash, policy_version, approval_json,"
+            " approved_at, expires_at, revoked_at) VALUES (?,?,?,?,?,?,?,?)",
+            (aid, proposal.proposal_id, proposal.content_hash, proposal.policy_version, "{\"unapproved\": true}",
+             iso(now), iso(now), iso(now)))
+        return aid
 
     def _reserve(self, order_id, kind, currency, instrument_id, amount: Decimal, now) -> None:
         self.conn.execute(

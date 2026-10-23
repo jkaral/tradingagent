@@ -161,3 +161,63 @@ class PaperBroker:
             o.status = "EXPIRED"
         return o.view()
 
+
+
+# ---------------------------------------------------------------------------
+# Persistence for CLI use (paper state survives between invocations)
+# ---------------------------------------------------------------------------
+
+
+def save_state(broker: PaperBroker, path) -> None:
+    import json
+
+    data = {
+        "cash": {k: str(v) for k, v in broker.cash.items()},
+        "positions": {k: str(v) for k, v in broker.positions.items()},
+        "supports_client_lookup": broker.supports_client_lookup,
+        "next_id": len(broker.orders) + 1,
+        "orders": [
+            {
+                "broker_order_id": o.broker_order_id, "status": o.status, "reason": o.reason,
+                "req": {"client_order_id": o.req.client_order_id, "account_ref": o.req.account_ref,
+                        "instrument_id": o.req.instrument_id, "side": o.req.side.value,
+                        "quantity": str(o.req.quantity), "order_type": str(o.req.order_type),
+                        "limit_price": None if o.req.limit_price is None else str(o.req.limit_price),
+                        "currency": o.req.currency},
+                "fills": [{"broker_fill_id": f.broker_fill_id, "quantity": str(f.quantity), "price": str(f.price),
+                           "fees": str(f.fees), "filled_at": f.filled_at.isoformat()} for f in o.fills],
+            }
+            for o in broker.orders.values()
+        ],
+    }
+    tmp = f"{path}.tmp"
+    with open(tmp, "w", encoding="utf-8") as fh:
+        json.dump(data, fh, indent=1, sort_keys=True)
+    import os
+
+    os.replace(tmp, path)  # atomic on POSIX
+
+
+def load_state(path) -> PaperBroker:
+    import json
+
+    from ..money import to_decimal
+    from ..schemas import OrderType
+
+    with open(path, encoding="utf-8") as fh:
+        data = json.load(fh)
+    b = PaperBroker({k: to_decimal(v) for k, v in data["cash"].items()},
+                    {k: to_decimal(v) for k, v in data["positions"].items()},
+                    supports_client_lookup=data["supports_client_lookup"])
+    b._ids = itertools.count(data["next_id"])
+    for od in data["orders"]:
+        r = od["req"]
+        req = BrokerOrderRequest(r["client_order_id"], r["account_ref"], r["instrument_id"], Side(r["side"]),
+                                 to_decimal(r["quantity"]), OrderType(r["order_type"].split(".")[-1]),
+                                 None if r["limit_price"] is None else to_decimal(r["limit_price"]), r["currency"])
+        o = _Order(req=req, broker_order_id=od["broker_order_id"], status=od["status"], reason=od["reason"])
+        o.fills = [BrokerFill(f["broker_fill_id"], to_decimal(f["quantity"]), to_decimal(f["price"]),
+                              to_decimal(f["fees"]), datetime.fromisoformat(f["filled_at"])) for f in od["fills"]]
+        b.orders[o.broker_order_id] = o
+        b.by_client[req.client_order_id] = o.broker_order_id
+    return b

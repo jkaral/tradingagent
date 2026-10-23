@@ -115,7 +115,8 @@ def revoke(conn: sqlite3.Connection, approval_id: str, actor: str, now: datetime
 
 def latest_approval(conn: sqlite3.Connection, proposal_id: str) -> Approval | None:
     row = conn.execute(
-        "SELECT approval_json FROM approvals WHERE proposal_id=? ORDER BY approved_at DESC LIMIT 1", (proposal_id,)
+        "SELECT approval_json FROM approvals WHERE proposal_id=? AND approval_id NOT LIKE 'APR-NONE-%' "
+        "ORDER BY approved_at DESC LIMIT 1", (proposal_id,)
     ).fetchone()
     return Approval.model_validate_json(row["approval_json"]) if row else None
 
