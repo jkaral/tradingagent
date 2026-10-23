@@ -91,6 +91,23 @@ provide an authorised **read** path. Nothing indicates it would authorise order 
    CRA looks at the pattern of activity, not at how orders were keyed in.
 3. Nothing in this project switches brokers, opens accounts, moves money or subscribes to paid services.
 
+## Alternative brokers (researched 2026-10-23; information, not a recommendation)
+Checked because the account holder asked whether another broker would make automation easier.
+
+| Broker | Automated order entry for an individual's own software? | Source |
+|---|---|---|
+| Robinhood (Canada) | **No stocks, ETFs or TFSA in Canada**; the Canadian offering is crypto only | [Broker Guide Canada](https://www.brokerguide.ca/blog/is-robinhood-available-in-canada), [Lodavo](https://www.lodavo.ca/blog/robinhood-alternatives-canada) (secondary sources) |
+| Questrade | Personal API apps are **read-only** (account and market data). Placing orders is limited to approved *partner* developers, and the end-user agreement restricts automated orders except where Questrade allows them | [Questrade API getting started](https://www.questrade.com/api/documentation/getting-started), [API access agreement](https://www.questrade.com/disclosure/legal-notice-and-disclosures/api-access-agreement) |
+| Interactive Brokers Canada | IBKR's own docs: IB Canada does **not** allow users' own applications to submit orders through the API for **products traded on a Canadian exchange or marketplace**. US-listed products in a Canadian TFSA were not confirmed | [TWS API limitations](https://www.interactivebrokers.com/docs/tws-api/doc/notes-limitations/tws-api-limitations) |
+
+Implications: no option found permits an individual's own software to place orders for **Canadian-listed**
+securities. That covers TSX-listed CDRs and ETFs such as those in the current TFSA. A Questrade personal API
+could provide an authorised **read-only** data path (positions, balances, executions) without scraping.
+Switching brokers changes none of the tax analysis. If a TFSA is ever moved, it must be a direct
+institution-to-institution transfer: a withdrawal re-adds contribution room only on the following
+1 January, so withdrawing and re-depositing in the same year can create an over-contribution.
+This project will not open accounts, transfer funds or switch brokers without explicit instruction.
+
 ## What would change this
 Only written, current authorisation from Wealthsimple (an official API programme or partner agreement
 covering your account type), recorded in `AccountProfile.broker_permission_evidence`, followed by an
