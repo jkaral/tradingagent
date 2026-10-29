@@ -2,9 +2,11 @@
 
 > SYNTHETIC DATA, PAPER ONLY. Demonstrates how the agents interact and how the profit detector behaves; it is not evidence that any strategy will make money.
 
-- Start cash: 50 CAD; end equity: 50.00 CAD (change 0.00)
+- Start cash: 50 CAD; end equity: 50.00 CAD (change 0.00); worst drawdown 0.0%
 - Paper trades: 0; realized P&L: 0.00 CAD; tax reserve held: 0.00 CAD
 - Risk blocks by reason: none
+- Council verdicts: none (no drafted orders); arguments discarded by the hallucination filter: 0
+- Days the portfolio manager could not afford one share of a signalled stock: 0
 
 ## Profit detector verdicts (latest monthly re-test)
 
@@ -57,6 +59,10 @@
 | 2026-07 | 0.00 | 0.00 | 0.00 | 0.00 |
 | 2026-08 | 0.00 | 0.00 | 0.00 | 0.00 |
 | 2026-09 | 0.00 | 0.00 | 0.00 | 0.00 |
+
+## Reflection (suggestions only; never applied automatically)
+
+- only 0 closed trades: too few to learn from (need 20); no changes suggested
 
 ## Sample of the agents' message log
 

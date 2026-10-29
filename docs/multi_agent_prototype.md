@@ -20,6 +20,27 @@ The orchestrator runs one cycle per trading day: a decision after the close, pap
 limit order fills only if the open plus costs is inside the limit, so some orders go unfilled, as in real
 markets. Every message is logged to a `.log.jsonl` file, so you can read exactly why each agent did what it did.
 
+## The decision council (`council.py`): who makes the final call
+
+The **neutral chair** makes the final call on every drafted order, after hearing a **bull** (optimist) and a
+**bear** (pessimist). All three see the same *evidence packet* for the instrument: edge statistics from the
+strategy builder, price and volatility and caution flags from data research, size and costs from the
+portfolio manager, the tax reserve from the tax manager, and the account drawdown.
+
+- Each argument must **cite evidence ids with their exact values**; the chair discards any that don't match
+  (hallucination filter).
+- Buy: approved at full size when the bull case clearly outweighs the bear case, **shrunk** when it only
+  modestly does, **rejected** otherwise. Ties go to "do nothing".
+- Sell proposed by a tested rule: always passes; reducing risk is never blocked.
+- Holding: if the bear case dominates, the chair may **suggest selling**; a strong bull case never becomes a
+  new buy. The council cannot create buys or enlarge orders, and risk and compliance still has the last word.
+- Members are deterministic by default. `LLMCouncilMember` can replace one once there's a budget, under the same
+  schema and filter.
+
+Measured effect on the planted-trend test ($2,000): without the council, +53.6% with an 8.2% worst drawdown;
+with it, +41.2% with a 6.1% worst drawdown. The council traded some return for less risk. Whether it adds value
+must be judged on your own criteria, in paper trading, before anything else.
+
 ## Profit detection: how a strategy earns the right to trade (`edge.py`)
 
 A strategy is a **candidate** only if all of these hold, measured on after-cost returns with a one-day lag:
@@ -40,6 +61,19 @@ The detector is tested both ways:
 
 A CANDIDATE_EDGE verdict means "allowed to paper-trade under observation". It does not mean the strategy will
 make money. The planted trend is artificial; real markets offer far weaker and decaying effects.
+
+## Starting capital (same data, same rules, council on)
+
+| Start capital | End equity | Return | Worst drawdown | Paper trades | Days unable to afford 1 share |
+|---:|---:|---:|---:|---:|---:|
+| 50 | 50.00 | +0.0% | 0.0% | 0 | 333 |
+| 200 | 267.83 | +33.9% | 4.5% | 27 | 0 |
+| 500 | 682.14 | +36.4% | 5.4% | 27 | 0 |
+| 2000 | 2823.10 | +41.2% | 6.1% | 27 | 0 |
+
+On the planted trend, $50 never traded: the portfolio manager couldn't afford one whole share on 333 days. At $200
+and above it traded normally. Higher capital earned a somewhat higher % because whole-share rounding wastes less
+of it, not because the agent was smarter.
 
 ## What the $50 run shows
 - With whole-share rules for CAD stocks and a 50% maximum per position, $50 often **cannot buy one share** of a

@@ -11,6 +11,7 @@ from ..money import round_money
 from ..schemas import AccountType
 from ..synthetic import generate, trading_days
 from ..tax_reserve import TaxProfile
+from .council import Council
 from .edge import EdgeConfig, Verdict
 from .signals import planted_trend_series, synthetic_calendar
 from .team import (DataResearchAgent, Orchestrator, PortfolioManagerAgent, RiskComplianceAgent, RiskLimits,
@@ -22,7 +23,7 @@ CA_IDS = ["HYP-CA-EQ", "HYP-INTL-EQ", "HYP-CA-BOND"]  # CAD synthetic instrument
 def build_and_run(*, start: date, end: date, trade_from: date, capital: Decimal, planted_edge: bool = False,
                   seed: int = 7, account_type: AccountType = AccountType.NON_REGISTERED,
                   other_income: Decimal = Decimal("5000"), provincial_rate: Decimal = Decimal("0.0505"),
-                  readers=()) -> SimResult:
+                  readers=(), council: bool = True) -> SimResult:
     specs = {k: v for k, v in __import__("invest_agent.synthetic", fromlist=["DEFAULT_SPECS"]).DEFAULT_SPECS.items()
              if k in CA_IDS}
     obs, fx = generate(start, end, seed=seed, specs=specs)
@@ -41,9 +42,18 @@ def build_and_run(*, start: date, end: date, trade_from: date, capital: Decimal,
         PortfolioManagerAgent(limits.max_position_fraction),
         TaxManagerAgent(TaxProfile(year=2026, province=None, other_income_estimate=other_income,
                                    provincial_marginal_rate=provincial_rate, floor_rate=Decimal("0.25"))),
-        prices, costs, capital)
+        prices, costs, capital, council=Council() if council else None)
     days = [d for d in trading_days(trade_from, end)]
     return orch.run(days)
+
+
+def max_drawdown(curve) -> float:
+    peak, m = Decimal(0), 0.0
+    for _, v in curve:
+        peak = max(peak, v)
+        if peak:
+            m = max(m, float((peak - v) / peak))
+    return m
 
 
 def report_md(r: SimResult, *, title: str) -> str:
@@ -52,10 +62,13 @@ def report_md(r: SimResult, *, title: str) -> str:
              "> SYNTHETIC DATA, PAPER ONLY. Demonstrates how the agents interact and how the profit detector "
              "behaves; it is not evidence that any strategy will make money.", "",
              f"- Start cash: {r.start_cash} CAD; end equity: {round_money(r.end_equity, 'CAD')} CAD "
-             f"(change {round_money(pnl, 'CAD')})",
+             f"(change {round_money(pnl, 'CAD')}); worst drawdown {max_drawdown(r.equity_curve):.1%}",
              f"- Paper trades: {r.trades}; realized P&L: {round_money(r.realized, 'CAD')} CAD; "
              f"tax reserve held: {round_money(r.tax_reserve, 'CAD')} CAD",
-             f"- Risk blocks by reason: {r.blocked or 'none'}", "",
+             f"- Risk blocks by reason: {r.blocked or 'none'}",
+             f"- Council verdicts: {r.council_verdicts or 'none (no drafted orders)'}; arguments discarded by the "
+             f"hallucination filter: {r.discarded_arguments}",
+             f"- Days the portfolio manager could not afford one share of a signalled stock: {r.cannot_afford}", "",
              "## Profit detector verdicts (latest monthly re-test)", "",
              "| Strategy:instrument | Verdict | Days | Trades | Net ann. | B&H ann. | p adj. | p random | Why |",
              "|---|---|---:|---:|---:|---:|---:|---:|---|"]
@@ -67,11 +80,17 @@ def report_md(r: SimResult, *, title: str) -> str:
               "|---|---:|---:|---:|---:|"]
     lines += [f"| {t['month']} | {t['ytd_realized']} | {t['estimated_tax']} | {t['reserve']} | {t['set_aside_now']} |"
               for t in r.tax_log]
+    lines += ["", "## Reflection (suggestions only; never applied automatically)", ""]
+    lines += [f"- {x}" for x in r.reflection]
     lines += ["", "## Sample of the agents' message log", ""]
     trade_day = next((m["day"] for m in r.log if m["message"] == "Orders" and isinstance(m["body"], list)), None)
     set_aside = next((m for m in r.log if m["message"] == "MonthlySetAside" and m["body"]["set_aside_now"] != "0.00"),
                      None)
     sample = [m for m in r.log if m["day"] == trade_day] if trade_day else r.log[:5]
+    council_day = next((m["day"] for m in r.log if m["agent"] == "Council" and m["body"]["verdict"] != "APPROVE"
+                        and m["day"] != trade_day), None)
+    if council_day:
+        sample += [m for m in r.log if m["day"] == council_day and m["agent"] == "Council"][:2]
     if trade_day:
         # what happened to that order at the next session (fill, or unfilled because the open was outside the limit)
         sample += [m for m in r.log if m["agent"] == "Execution" and m["day"] > trade_day][:1]
@@ -80,3 +99,15 @@ def report_md(r: SimResult, *, title: str) -> str:
     for m in sample:
         lines.append(f"- `{m['day']}` **{m['agent']}** → {m['message']}: {str(m['body'])[:400]}")
     return "\n".join(lines) + "\n"
+
+
+def capital_scaling(capitals: list[Decimal], **kw) -> str:
+    """Same data and rules at different starting capital: what changes is affordability, not % skill."""
+    rows = ["| Start capital | End equity | Return | Worst drawdown | Paper trades | Days unable to afford 1 share |",
+            "|---:|---:|---:|---:|---:|---:|"]
+    for c in capitals:
+        r = build_and_run(capital=c, **kw)
+        ret = (r.end_equity / r.start_cash - 1) * 100
+        rows.append(f"| {c} | {round_money(r.end_equity, 'CAD')} | {ret:+.1f}% | {max_drawdown(r.equity_curve):.1%} | "
+                    f"{r.trades} | {r.cannot_afford} |")
+    return "\n".join(rows) + "\n"

@@ -28,7 +28,9 @@ from ..money import ZERO, round_money
 from ..research import Budget, ModelClient, run_research
 from ..schemas import AccountType, Outcome, Side
 from ..tax_reserve import TaxProfile, estimate
+from .council import Council, CouncilDecision, EvidencePacket
 from .edge import EdgeConfig, EdgeReport, Verdict, evaluate
+from .reflection import ReflectionLog
 from .signals import STRATEGIES, TOR, EventCalendar, Rule, bars_as_of, run_rule
 
 # ---------------------------------------------------------------------------
@@ -335,13 +337,20 @@ class SimResult:
     tax_log: list[dict]
     log: list[dict]
     equity_curve: list[tuple[date, Decimal]]
+    council_verdicts: dict[str, int] = field(default_factory=dict)
+    discarded_arguments: int = 0
+    reflection: list[str] = field(default_factory=list)
+    cannot_afford: int = 0
 
 
 class Orchestrator:
     def __init__(self, research: DataResearchAgent, builder: StrategyBuilderAgent, risk: RiskComplianceAgent,
                  pm: PortfolioManagerAgent, tax: TaxManagerAgent, prices: PriceBook, costs: CostModel,
-                 cash: Decimal):
+                 cash: Decimal, council: Council | None = None, reflection: ReflectionLog | None = None):
         self.research, self.builder, self.risk, self.pm, self.tax = research, builder, risk, pm, tax
+        self.council, self.reflection = council, reflection or ReflectionLog()
+        self._entry_args: dict[str, list[str]] = {}
+        self._council_sized: set[str] = set()  # positions the council sized; no daily top-ups
         self.prices, self.costs = prices, costs
         self.cash, self.holdings = cash, {}
         self.log: list[dict] = []
@@ -352,6 +361,8 @@ class Orchestrator:
 
     def run(self, days: list[date], *, verbose_days: int = 3) -> SimResult:
         start_cash, trades, blocked = self.cash, 0, {}
+        verdicts: dict[str, int] = {}
+        discarded = cannot_afford = 0
         curve, peak, paused = [], ZERO, None
         adverse = (self.costs.assumed_half_spread_bps + self.costs.slippage_bps) / BPS
         tax_log = []
@@ -373,6 +384,14 @@ class Orchestrator:
                                       for k, q in self.holdings.items() if q and k in brief.instruments), ZERO)
             investable = max(equity - self.tax.reserve, ZERO)
             orders, pm_notes = self.pm.plan(allowed, brief, self.holdings, investable)
+            cannot_afford += sum(1 for n in pm_notes if "cannot buy one share" in n)
+            council_decisions: list[CouncilDecision] = []
+            if self.council is not None:
+                drawdown = float((peak - equity) / peak) if peak > 0 else 0.0
+                orders, council_decisions = self._council_step(orders, brief, equity, drawdown, adverse)
+                for cd in council_decisions:
+                    verdicts[cd.verdict] = verdicts.get(cd.verdict, 0) + 1
+                    discarded += len(cd.discarded)
             ok, risk_notes = self.risk.check_orders(orders, equity=equity,
                                                     spendable=max(self.cash - self.tax.reserve, ZERO),
                                                     holdings=self.holdings)
@@ -384,6 +403,12 @@ class Orchestrator:
                           or "no edge-tested signals (shadow only)")
                 self._say(d, "RiskCompliance", "SignalDecisions", [asdict(x) for x in decisions])
                 self._say(d, "PortfolioManager", "Orders", [asdict(o) for o in orders] or pm_notes or "no change")
+                for cd in council_decisions:
+                    self._say(d, "Council", "Decision", {
+                        "instrument": cd.instrument_id, "drafted": cd.drafted, "verdict": cd.verdict,
+                        "size_fraction": round(cd.size_fraction, 2), "bull": cd.bull_score, "bear": cd.bear_score,
+                        "rationale": cd.rationale, "discarded": cd.discarded,
+                        "arguments": [f"{a.member}/{a.stance}: {a.claim}" for a in cd.arguments]})
                 self._say(d, "RiskCompliance", "PreTradeCheck", {"approved": len(ok), "notes": risk_notes})
             # Paper fills at next open; a limit order fills only if the open (with adverse costs) is inside it.
             for o in ok:
@@ -396,6 +421,7 @@ class Orchestrator:
                 if (o.side is Side.BUY and px > o.limit_price) or (o.side is Side.SELL and px < o.limit_price):
                     self._say(nxt, "Execution", "Unfilled", f"{o.side} {o.instrument_id} open {opn} vs limit {o.limit_price}")
                     continue
+                was_flat = self.holdings.get(o.instrument_id, ZERO) == ZERO
                 if o.side is Side.BUY:
                     self.cash -= o.quantity * px
                     self.holdings[o.instrument_id] = self.holdings.get(o.instrument_id, ZERO) + o.quantity
@@ -403,6 +429,11 @@ class Orchestrator:
                     self.cash += o.quantity * px
                     self.holdings[o.instrument_id] -= o.quantity
                 self.tax.on_fill(nxt, o.instrument_id, o.side, o.quantity, px, ZERO)
+                if o.side is Side.BUY and was_flat:
+                    self.reflection.on_open(o.instrument_id, nxt, self._entry_args.get(o.instrument_id, []))
+                elif o.side is Side.SELL and self.holdings[o.instrument_id] == ZERO:
+                    self.reflection.on_close(o.instrument_id, nxt, self.tax.realized[-1][1])
+                    self._council_sized.discard(o.instrument_id)
                 trades += 1
                 self._say(nxt, "Execution", "PaperFill", f"{o.side} {o.quantity} {o.instrument_id} @ {px}")
             # Daily loss limit and drawdown pause (risk agent's account-level controls)
@@ -421,4 +452,59 @@ class Orchestrator:
         final = curve[-1][1] if curve else self.cash
         realized = sum((p for _, p in self.tax.realized), ZERO)
         return SimResult(start_cash, final, trades, realized, self.tax.reserve, blocked,
-                         list(self.builder.reports.values()), tax_log, self.log, curve)
+                         list(self.builder.reports.values()), tax_log, self.log, curve, verdicts, discarded,
+                         self.reflection.suggestions(), cannot_afford)
+
+    # ------------------------------------------------------------------ council
+    def _packet(self, iid: str, action: str, brief: ResearchBrief, equity: Decimal, drawdown: float,
+                notional: Decimal, adverse: Decimal) -> EvidencePacket:
+        reps = [r for (_, i), r in self.builder.reports.items() if i == iid]
+        best = max(reps, key=lambda r: (r.verdict is Verdict.CANDIDATE_EDGE, r.annualised_net), default=None)
+        ib = brief.instruments.get(iid)
+        facts: dict = {"portfolio.drawdown": round(drawdown, 6),
+                       "tax.reserve_cad": float(self.tax.reserve),
+                       "research.caution": "; ".join(brief.caution.get(iid, []))}
+        if ib:
+            facts |= {"research.ret_20d": round(ib.ret_20d, 6), "research.vol_20d": round(ib.vol_20d, 6)}
+        if best:
+            years = max(best.days / 252, 1e-9)
+            round_trips = max(best.trades / 2 / years, 1e-9)
+            facts |= {"edge.verdict": best.verdict.value, "edge.trades": best.trades,
+                      "edge.p_random_control": round(best.p_random_control, 6),
+                      "edge.confirmation_mean": round(best.confirmation_mean, 8),
+                      "edge.net_minus_buyhold": round(best.annualised_net - best.buy_and_hold_annualised, 6),
+                      "edge.expected_gain_per_trade_cad": round(float(notional) * best.annualised_net / round_trips, 4)}
+        facts |= {"pm.position_fraction": round(float(notional / equity), 6) if equity else 0.0,
+                  "pm.round_trip_cost_cad": round(float(notional * 2 * adverse), 4)}
+        return EvidencePacket(iid, action, facts)
+
+    def _council_step(self, orders: list[OrderIntent], brief: ResearchBrief, equity: Decimal, drawdown: float,
+                      adverse: Decimal) -> tuple[list[OrderIntent], list[CouncilDecision]]:
+        out, decisions = [], []
+        ordered = {o.instrument_id for o in orders}
+        for o in orders:
+            if o.side is Side.BUY and o.instrument_id in self._council_sized and self.holdings.get(o.instrument_id, ZERO) > 0:
+                continue  # already holding at the size the council approved: do not top up daily
+            cd = self.council.deliberate(self._packet(o.instrument_id, o.side.value, brief, equity, drawdown,
+                                                      o.quantity * o.limit_price, adverse))
+            decisions.append(cd)
+            if cd.verdict in ("APPROVE", "PASS_THROUGH"):
+                out.append(o)
+            elif cd.verdict == "RESIZE":
+                q = (o.quantity * Decimal(str(cd.size_fraction))).to_integral_value(rounding=ROUND_DOWN)
+                if q > 0:
+                    out.append(OrderIntent(o.instrument_id, o.side, q, o.limit_price, o.reason + "; council resized"))
+            if o.side is Side.BUY and cd.verdict in ("APPROVE", "RESIZE"):
+                self._entry_args[o.instrument_id] = [f"{a.member}:{a.stance}:{a.claim}" for a in cd.arguments]
+                self._council_sized.add(o.instrument_id)
+        # Holdings without a drafted order: the council may suggest de-risking (never adding).
+        for iid, q in sorted(self.holdings.items()):
+            if q <= 0 or iid in ordered or iid not in brief.instruments:
+                continue
+            px = Decimal(str(brief.instruments[iid].last_close))
+            cd = self.council.deliberate(self._packet(iid, "HOLD", brief, equity, drawdown, q * px, adverse))
+            if cd.verdict == "SUGGEST_DERISK":
+                decisions.append(cd)
+                out.append(OrderIntent(iid, Side.SELL, q, (px * (1 - self.pm.tol)).quantize(Decimal("0.01")),
+                                       "council de-risk: " + cd.rationale))
+        return out, decisions
