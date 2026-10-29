@@ -55,6 +55,8 @@ run `record-fill`. Keep real exports in `private/` (git-ignored) or outside the 
 | [docs/dependencies.md](docs/dependencies.md) | Pinned versions and licenses |
 | [docs/active_trading_plan.md](docs/active_trading_plan.md) | Webull verification status, cloud/data cost-benefit, strategy evidence, staged plan |
 | [docs/tax_implications_automated_trading.pdf](docs/tax_implications_automated_trading.pdf) | Tax implications of automated trading (PDF) |
+| [docs/multi_agent_prototype.md](docs/multi_agent_prototype.md) | Five-agent paper prototype and the profit detector |
+| [docs/ai_trading_landscape.md](docs/ai_trading_landscape.md) | What current AI trading-bot projects do (Oct 2026) |
 | [docs/samples/](docs/samples/) | Sample review, backtest, tax and activity reports (hypothetical) |
 
 ## Security notes

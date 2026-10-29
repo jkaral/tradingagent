@@ -402,6 +402,26 @@ def cmd_backtest(args):
         print("| " + " | ".join(f"{r[c]:.4f}" if isinstance(r[c], float) else str(r[c]) for c in cols) + " |")
 
 
+def cmd_agents_demo(args):
+    """Five-agent paper simulation on SYNTHETIC data."""
+    from .agents.demo import build_and_run, report_md
+    from .schemas import AccountType
+
+    r = build_and_run(start=date.fromisoformat(args.history_start), end=date.fromisoformat(args.end),
+                      trade_from=date.fromisoformat(args.trade_from), capital=to_decimal(args.capital),
+                      planted_edge=args.planted_edge, account_type=AccountType(args.account_type),
+                      other_income=to_decimal(args.other_income), provincial_rate=to_decimal(args.provincial_rate))
+    md = report_md(r, title=f"Multi-agent paper simulation (capital {args.capital} CAD"
+                            f"{', planted test trend' if args.planted_edge else ''})")
+    if args.out:
+        Path(args.out).parent.mkdir(parents=True, exist_ok=True)
+        Path(args.out).write_text(md, encoding="utf-8")
+        with open(Path(args.out).with_suffix(".log.jsonl"), "w", encoding="utf-8") as fh:
+            for m in r.log:
+                fh.write(json.dumps(m, default=str) + "\n")
+    print(md)
+
+
 def cmd_backup(args):
     conn = _db(args)
     Path(args.dest).parent.mkdir(parents=True, exist_ok=True)
@@ -532,6 +552,16 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--seed", type=int, default=3)
     s.add_argument("--initial-cash", default="50000")
     s.add_argument("--monthly", default="500")
+    s = add("agents-demo", cmd_agents_demo, help="five-agent paper simulation with profit detection (SYNTHETIC)")
+    s.add_argument("--capital", default="50")
+    s.add_argument("--history-start", default="2022-01-03")
+    s.add_argument("--trade-from", default="2024-01-02")
+    s.add_argument("--end", default="2026-10-22")
+    s.add_argument("--planted-edge", action="store_true", help="add a synthetic trending instrument to test detection")
+    s.add_argument("--account-type", default="NON_REGISTERED", choices=["NON_REGISTERED", "TFSA"])
+    s.add_argument("--other-income", default="5000")
+    s.add_argument("--provincial-rate", default="0.0505")
+    s.add_argument("--out", help="write the Markdown report (and a .log.jsonl message log) here")
     s = add("backup", cmd_backup, help="online backup of the database")
     s.add_argument("--dest", required=True)
     s = add("verify-backup", cmd_verify_backup, help="restore a backup to a temp dir and verify it")

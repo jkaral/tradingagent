@@ -1,0 +1,56 @@
+# Five-agent prototype with profit detection (paper only)
+
+Run it: `invest-agent agents-demo --capital 50` (ordinary synthetic data) or
+`invest-agent agents-demo --capital 2000 --planted-edge` (adds a synthetic trending instrument).
+Samples: [docs/samples/agents-demo-50cad.md](samples/agents-demo-50cad.md),
+[docs/samples/agents-demo-planted-2000cad.md](samples/agents-demo-planted-2000cad.md).
+Code: `src/invest_agent/agents/` (`edge.py`, `signals.py`, `team.py`, `demo.py`); tests: `tests/test_agents.py`.
+
+## The agents
+
+| Agent | Does | Cannot |
+|---|---|---|
+| **Data research** | Builds a point-in-time brief per instrument (price, 20-day return and volatility, staleness). Raises **caution flags** for stale data, abnormal moves, and earnings or Fed days in the next session (only if the date was known in advance). Optional LLM "readers" can add caution, but only when *k* readers agree | Create a trade; see the broker; read data published after the decision time |
+| **Strategy builder** | Runs each candidate rule (`tsmom_60`, `reversal_1d`, `breakout_20`) on each instrument and sends every result to the **profit detector** monthly, using only data known at the time. Rules that pass emit paper signals; the rest run in **shadow** (recorded, never traded) | Fit parameters to the future; hide how many rules it tried |
+| **Risk and compliance** | Blocks active strategies outside a **non-registered** account (your TFSA risk), kill switch, pauses (daily loss limit, drawdown), new entries under caution flags (exits are always allowed), penny stocks. Pre-trade: whole shares for CAD stocks, no shorting, no margin, max position size, max orders per day, no buy and sell of one stock the same day (wash-trade guard) | Be overridden by any agent or LLM |
+| **Portfolio manager** | Equal-weights the approved longs, capped per position. Sizes in whole shares from capital minus the tax reserve. Sets limit prices | Spend the tax reserve; skip the risk check |
+| **Tax manager** | Tracks average-cost realized P&L. At month end runs the `tax_reserve` estimate (2026 federal parameters plus your provincial rate, business-income treatment, 25% floor) and **earmarks** the reserve, which the portfolio manager then cannot spend | Move money; file anything |
+
+The orchestrator runs one cycle per trading day: a decision after the close, paper fills at the next open. A
+limit order fills only if the open plus costs is inside the limit, so some orders go unfilled, as in real
+markets. Every message is logged to a `.log.jsonl` file, so you can read exactly why each agent did what it did.
+
+## Profit detection: how a strategy earns the right to trade (`edge.py`)
+
+A strategy is a **candidate** only if all of these hold, measured on after-cost returns with a one-day lag:
+1. **Enough evidence:** at least 250 days and 30 position changes; otherwise `INSUFFICIENT_EVIDENCE`.
+2. **Profitable after costs**, significant after **multiple-testing correction**. Trying 12 rules means each
+   must clear a bar 12 times higher; otherwise one rule passes by luck.
+3. **Better than random timing:** the same number of days invested, placed at random 300 times, rarely
+   matches it. This catches "strategies" that are really just buy-and-hold.
+4. **Holds up later:** positive in both the first 70% and the last 30% of the history.
+
+The detector is tested both ways:
+- **No false discoveries on noise:** 40 random strategies on random-walk data produce at most one candidate.
+  In the sample run, all 9 rules on the ordinary synthetic instruments were rejected and the agents stayed
+  in cash. That is the correct answer for data with no edge.
+- **Finds a real effect:** on a planted, alternating trend, `tsmom_60` and `breakout_20` pass (adjusted
+  p < 0.001; random timing beaten 99.7% of the time), while `reversal_1d` is rejected.
+- **No look-ahead:** changing future prices never changes a past signal.
+
+A CANDIDATE_EDGE verdict means "allowed to paper-trade under observation". It does not mean the strategy will
+make money. The planted trend is artificial; real markets offer far weaker and decaying effects.
+
+## What the $50 run shows
+- With whole-share rules for CAD stocks and a 50% maximum per position, $50 often **cannot buy one share** of a
+  $25–50 stock. The portfolio manager reports this rather than breaking the rules. US fractional shares
+  could change that; that's for a later version.
+- At current income, the tax manager estimates $0 federal tax but still earmarks 25% of realized gains (your
+  buffer).
+
+## Not built yet (deliberately)
+- A Webull adapter (waiting on written permission; see `docs/active_trading_plan.md`).
+- Real data and event-calendar loaders: the calendar here is **synthetic**, and real dates must come from
+  issuers and federalreserve.gov.
+- LLM readers: the interface and consensus rule exist, but the budget is $0.
+- A daily loss limit: not yet set by you. The risk agent notes it and would block any live use without it.

@@ -1,0 +1,424 @@
+"""The five agents and the orchestrator (PAPER simulation only).
+
+Message flow for each daily cycle (decision after the close, fills at next open):
+
+    DataResearchAgent ──ResearchBrief──► StrategyBuilderAgent ──Signals──► RiskComplianceAgent
+          ▲ (optional LLM readers,             (edge-tested rules only;         (BLOCK / ALLOW per signal)
+          │  caution flags only)                others recorded as SHADOW)               │
+          │                                                                               ▼
+    TaxManagerAgent ◄──Fills/realized P&L── paper fills ◄──Orders── RiskComplianceAgent ◄── PortfolioManagerAgent
+    (monthly set-aside; reserve shrinks           (final pre-trade check)                (sizing, whole shares)
+     the capital the PM may use)
+
+Authority: an LLM can only add caution flags (which block new entries); it can
+never create a signal, size an order, approve one or see credentials. Every
+message is appended to ``Orchestrator.log`` so a cycle can be replayed and read.
+"""
+
+from __future__ import annotations
+
+import math
+from dataclasses import asdict, dataclass, field
+from datetime import date, datetime, time
+from decimal import ROUND_DOWN, Decimal
+
+from ..costs import BPS, CostModel
+from ..marketdata import PriceBook
+from ..money import ZERO, round_money
+from ..research import Budget, ModelClient, run_research
+from ..schemas import AccountType, Outcome, Side
+from ..tax_reserve import TaxProfile, estimate
+from .edge import EdgeConfig, EdgeReport, Verdict, evaluate
+from .signals import STRATEGIES, TOR, EventCalendar, Rule, bars_as_of, run_rule
+
+# ---------------------------------------------------------------------------
+# Messages
+# ---------------------------------------------------------------------------
+
+
+@dataclass
+class InstrumentBrief:
+    last_close: float
+    ret_20d: float
+    vol_20d: float
+    bars: int
+    stale_hours: float
+
+
+@dataclass
+class ResearchBrief:
+    as_of: datetime
+    instruments: dict[str, InstrumentBrief]
+    caution: dict[str, list[str]]  # instrument -> reasons (blocks NEW entries)
+    events_next_session: list[str]
+    llm_status: list[str] = field(default_factory=list)
+
+
+@dataclass
+class Signal:
+    strategy: str
+    instrument_id: str
+    exposure: float  # desired exposure next session: 1 = long, 0 = flat
+    mode: str  # LIVE_PAPER (edge-tested) or SHADOW (recorded only)
+
+
+@dataclass
+class RiskDecision:
+    instrument_id: str
+    strategy: str
+    outcome: Outcome
+    reasons: list[str]
+
+
+@dataclass
+class OrderIntent:
+    instrument_id: str
+    side: Side
+    quantity: Decimal
+    limit_price: Decimal
+    reason: str
+
+
+# ---------------------------------------------------------------------------
+# Agents
+# ---------------------------------------------------------------------------
+
+
+class DataResearchAgent:
+    def __init__(self, prices: PriceBook, calendar: EventCalendar, instrument_ids: list[str], *,
+                 max_stale_hours: float = 96.0, readers: list[ModelClient] = (), consensus_k: int = 2,
+                 budget: Budget | None = None):
+        self.prices, self.calendar, self.ids = prices, calendar, instrument_ids
+        self.max_stale_hours = max_stale_hours
+        self.readers, self.k = list(readers), consensus_k
+        self.budget = budget or Budget(Decimal("0"))
+
+    def brief(self, as_of: datetime, next_session: date | None) -> ResearchBrief:
+        inst, caution = {}, {}
+        for iid in self.ids:
+            bars = bars_as_of(self.prices, iid, as_of)
+            if len(bars) < 22:
+                caution.setdefault(iid, []).append("INSUFFICIENT_HISTORY")
+                continue
+            c = [b.close for b in bars[-21:]]
+            rets = [c[i] / c[i - 1] - 1 for i in range(1, len(c))]
+            m = sum(rets) / len(rets)
+            sd = math.sqrt(sum((r - m) ** 2 for r in rets) / (len(rets) - 1))
+            stale = (as_of - bars[-1].available_at).total_seconds() / 3600
+            inst[iid] = InstrumentBrief(c[-1], c[-1] / c[0] - 1, sd, len(bars), stale)
+            if stale > self.max_stale_hours:
+                caution.setdefault(iid, []).append(f"STALE_DATA:{stale:.0f}h")
+            if sd and abs(rets[-1]) > 4 * sd:
+                caution.setdefault(iid, []).append("ABNORMAL_MOVE: check news/corporate action")
+            if next_session:
+                for e in self.calendar.blackout(iid, next_session, as_of):
+                    caution.setdefault(iid, []).append(f"EVENT_BLACKOUT:{e.kind}:{e.day}")
+        events = [f"{e.kind}:{e.instrument_id or 'MARKET'}:{e.day}" for e in self.calendar.known_as_of(as_of)
+                  if next_session and e.day == next_session]
+        llm_status = self._llm_caution(as_of, caution)
+        return ResearchBrief(as_of, inst, caution, events, llm_status)
+
+    def _llm_caution(self, as_of: datetime, caution: dict[str, list[str]]) -> list[str]:
+        """Optional LLM readers. They can only ADD caution, and only by consensus of k readers."""
+        if not self.readers:
+            return ["no LLM readers configured (budget $0)"]
+        votes: dict[str, int] = {}
+        status = []
+        prompt = "Summarise material risks for: " + ", ".join(self.ids) + f" as of {as_of.date()} (facts with sources)."
+        for r in self.readers:
+            note, st = run_research(r, self.budget, prompt, as_of, set(self.ids))
+            status.append(st)
+            if note is None:
+                continue
+            for s in note.suggestions:
+                if s.topic in ("WATCH", "DATA_QUALITY"):
+                    for iid in note.subject_instrument_ids:
+                        votes[iid] = votes.get(iid, 0) + 1
+        for iid, n in votes.items():
+            if n >= self.k:
+                caution.setdefault(iid, []).append(f"LLM_CONSENSUS_CAUTION:{n}/{len(self.readers)}")
+        return status
+
+
+class StrategyBuilderAgent:
+    """Tests every (rule, instrument) for an after-cost edge using only data known at the time,
+    re-tests on the first session of each month, and emits signals only for rules that pass.
+    Every rule is counted as a trial so the edge test corrects for searching."""
+
+    def __init__(self, prices: PriceBook, calendar: EventCalendar, instrument_ids: list[str], costs: CostModel,
+                 rules: dict[str, Rule] | None = None, edge_cfg: EdgeConfig = EdgeConfig()):
+        self.prices, self.calendar, self.ids = prices, calendar, instrument_ids
+        self.rules = rules or STRATEGIES
+        self.cost = float((costs.assumed_half_spread_bps + costs.slippage_bps) / BPS)
+        self.edge_cfg = edge_cfg
+        self.reports: dict[tuple[str, str], EdgeReport] = {}
+        self.tested_month: tuple[int, int] | None = None
+
+    @property
+    def n_trials(self) -> int:
+        return len(self.rules) * len(self.ids)
+
+    def retest(self, as_of: datetime) -> list[EdgeReport]:
+        self.reports = {}
+        for iid in self.ids:
+            bars = bars_as_of(self.prices, iid, as_of)
+            for name, rule in self.rules.items():
+                s = run_rule(rule, bars, self.cost, instrument_id=iid, calendar=self.calendar)
+                self.reports[(name, iid)] = evaluate(f"{name}:{iid}", s.net, s.asset, s.exposure, s.trades,
+                                                     self.n_trials, self.edge_cfg)
+        self.tested_month = (as_of.year, as_of.month)
+        return list(self.reports.values())
+
+    def signals(self, as_of: datetime, held: dict[str, float]) -> list[Signal]:
+        if self.tested_month != (as_of.year, as_of.month):
+            self.retest(as_of)
+        out = []
+        closes_by_iid: dict[str, list[float]] = {}
+        for (name, iid), rep in sorted(self.reports.items()):
+            if iid not in closes_by_iid:
+                closes_by_iid[iid] = [b.close for b in bars_as_of(self.prices, iid, as_of)]
+            closes = closes_by_iid[iid]
+            e = self.rules[name](closes, len(closes) - 1, held.get(iid, 0.0)) if closes else 0.0
+            mode = "LIVE_PAPER" if rep.verdict is Verdict.CANDIDATE_EDGE else "SHADOW"
+            out.append(Signal(name, iid, e, mode))
+        return out
+
+
+@dataclass
+class RiskLimits:
+    account_type: AccountType = AccountType.NON_REGISTERED
+    max_position_fraction: Decimal = Decimal("0.5")
+    max_orders_per_day: int = 4
+    daily_loss_limit: Decimal | None = None  # CAD; None = not yet decided (would block live)
+    drawdown_pause: Decimal = Decimal("0.25")
+    min_price: Decimal = Decimal("1.00")  # no penny stocks
+
+
+class RiskComplianceAgent:
+    def __init__(self, limits: RiskLimits, kill_switch: bool = False):
+        self.limits, self.kill_switch = limits, kill_switch
+
+    def review_signals(self, signals: list[Signal], brief: ResearchBrief, *, paused: str | None) -> list[RiskDecision]:
+        out = []
+        for s in signals:
+            if s.mode != "LIVE_PAPER":
+                continue
+            reasons = []
+            if self.limits.account_type is not AccountType.NON_REGISTERED:
+                reasons.append("ACTIVE_STRATEGY_REQUIRES_NON_REGISTERED_ACCOUNT (TFSA business-income risk)")
+            if self.kill_switch:
+                reasons.append("KILL_SWITCH")
+            if paused:
+                reasons.append(f"PAUSED:{paused}")
+            if s.exposure > 0 and s.instrument_id in brief.caution:
+                reasons += [f"NEW_ENTRY_BLOCKED:{c}" for c in brief.caution[s.instrument_id]]
+            ib = brief.instruments.get(s.instrument_id)
+            if ib is None:
+                reasons.append("NO_RESEARCH_DATA")
+            elif Decimal(str(ib.last_close)) < self.limits.min_price:
+                reasons.append("BELOW_MIN_PRICE")
+            # Exits (exposure 0) are never blocked by caution: reducing risk is always allowed.
+            blocking = [r for r in reasons if s.exposure > 0 or not r.startswith("NEW_ENTRY_BLOCKED")]
+            out.append(RiskDecision(s.instrument_id, s.strategy, Outcome.BLOCK if blocking else Outcome.ALLOW, blocking))
+        return out
+
+    def check_orders(self, orders: list[OrderIntent], *, equity: Decimal, spendable: Decimal,
+                     holdings: dict[str, Decimal]) -> tuple[list[OrderIntent], list[str]]:
+        ok, notes, spent = [], [], ZERO
+        sides: dict[str, set] = {}
+        for o in orders:
+            sides.setdefault(o.instrument_id, set()).add(o.side)
+        for o in orders:
+            n = o.quantity * o.limit_price
+            if len(sides[o.instrument_id]) > 1:
+                notes.append(f"BLOCK {o.instrument_id}: buy and sell same day (wash-trade guard)")
+                continue
+            if len(ok) >= self.limits.max_orders_per_day:
+                notes.append(f"BLOCK {o.instrument_id}: max {self.limits.max_orders_per_day} orders/day")
+                continue
+            if o.quantity != o.quantity.to_integral_value():
+                notes.append(f"BLOCK {o.instrument_id}: whole shares only for CAD-listed securities")
+                continue
+            if o.side is Side.SELL and o.quantity > holdings.get(o.instrument_id, ZERO):
+                notes.append(f"BLOCK {o.instrument_id}: sell exceeds holdings (no shorting)")
+                continue
+            if o.side is Side.BUY:
+                if n > equity * self.limits.max_position_fraction:
+                    notes.append(f"BLOCK {o.instrument_id}: position above {self.limits.max_position_fraction} of equity")
+                    continue
+                if spent + n > spendable:
+                    notes.append(f"BLOCK {o.instrument_id}: insufficient cash after tax reserve (no margin)")
+                    continue
+                spent += n
+            ok.append(o)
+        if self.limits.daily_loss_limit is None:
+            notes.append("NOTE: daily loss limit not set; required before any live use")
+        return ok, notes
+
+
+class PortfolioManagerAgent:
+    def __init__(self, max_position_fraction: Decimal, limit_tolerance_bps: Decimal = Decimal("25")):
+        self.max_frac, self.tol = max_position_fraction, limit_tolerance_bps / BPS
+
+    def plan(self, allowed: list[Signal], brief: ResearchBrief, holdings: dict[str, Decimal],
+             investable: Decimal) -> tuple[list[OrderIntent], list[str]]:
+        notes = []
+        longs = sorted({s.instrument_id for s in allowed if s.exposure > 0})
+        exits = {s.instrument_id for s in allowed if s.exposure == 0}
+        per = min(self.max_frac, Decimal(1) / len(longs)) if longs else ZERO
+        orders = []
+        for iid in sorted(set(holdings) | set(longs)):
+            ib = brief.instruments.get(iid)
+            if ib is None:
+                continue
+            px = Decimal(str(ib.last_close))
+            cur = holdings.get(iid, ZERO)
+            if iid in longs:
+                lim = (px * (1 + self.tol)).quantize(Decimal("0.01"), rounding=ROUND_DOWN)
+                tgt = (investable * per / lim).to_integral_value(rounding=ROUND_DOWN)
+                if tgt == 0 and cur == 0:
+                    notes.append(f"{iid}: capital {round_money(investable * per, 'CAD')} cannot buy one share at {lim}")
+                if tgt > cur:
+                    orders.append(OrderIntent(iid, Side.BUY, tgt - cur, lim, "edge-tested signal: long"))
+            elif iid in exits and cur > 0:
+                lim = (px * (1 - self.tol)).quantize(Decimal("0.01"))
+                orders.append(OrderIntent(iid, Side.SELL, cur, lim, "edge-tested signal: exit"))
+        return orders, notes
+
+
+class TaxManagerAgent:
+    """Average-cost realized P&L and a monthly set-aside using tax_reserve.estimate."""
+
+    def __init__(self, profile: TaxProfile):
+        self.profile = profile
+        self.avg_cost: dict[str, Decimal] = {}
+        self.qty: dict[str, Decimal] = {}
+        self.realized: list[tuple[date, Decimal]] = []
+        self.reserve = ZERO
+        self.year: int | None = None
+
+    def on_fill(self, day: date, iid: str, side: Side, qty: Decimal, price: Decimal, fees: Decimal) -> None:
+        q0, c0 = self.qty.get(iid, ZERO), self.avg_cost.get(iid, ZERO)
+        if side is Side.BUY:
+            self.avg_cost[iid] = (q0 * c0 + qty * price + fees) / (q0 + qty)
+            self.qty[iid] = q0 + qty
+        else:
+            self.realized.append((day, qty * (price - c0) - fees))
+            self.qty[iid] = q0 - qty
+
+    def month_end(self, day: date) -> dict:
+        if self.year != day.year:
+            self.year, self.reserve = day.year, ZERO  # previous year's reserve is handled at filing, by you
+        ytd = sum((p for d, p in self.realized if d.year == day.year), ZERO)
+        est = estimate(self.profile, ytd)
+        change = max(est.reserve_target - self.reserve, ZERO)
+        self.reserve += change
+        return {"month": f"{day:%Y-%m}", "ytd_realized": str(round_money(ytd, "CAD")),
+                "estimated_tax": str(est.estimated_tax), "reserve": str(round_money(self.reserve, "CAD")),
+                "set_aside_now": str(round_money(change, "CAD")), "notes": est.notes}
+
+
+# ---------------------------------------------------------------------------
+# Orchestrator
+# ---------------------------------------------------------------------------
+
+
+@dataclass
+class SimResult:
+    start_cash: Decimal
+    end_equity: Decimal
+    trades: int
+    realized: Decimal
+    tax_reserve: Decimal
+    blocked: dict[str, int]
+    edge_reports: list[EdgeReport]
+    tax_log: list[dict]
+    log: list[dict]
+    equity_curve: list[tuple[date, Decimal]]
+
+
+class Orchestrator:
+    def __init__(self, research: DataResearchAgent, builder: StrategyBuilderAgent, risk: RiskComplianceAgent,
+                 pm: PortfolioManagerAgent, tax: TaxManagerAgent, prices: PriceBook, costs: CostModel,
+                 cash: Decimal):
+        self.research, self.builder, self.risk, self.pm, self.tax = research, builder, risk, pm, tax
+        self.prices, self.costs = prices, costs
+        self.cash, self.holdings = cash, {}
+        self.log: list[dict] = []
+
+    def _say(self, day: date, agent: str, kind: str, body) -> None:
+        self.log.append({"day": str(day), "agent": agent, "message": kind,
+                         "body": body if isinstance(body, (dict, list, str)) else asdict(body)})
+
+    def run(self, days: list[date], *, verbose_days: int = 3) -> SimResult:
+        start_cash, trades, blocked = self.cash, 0, {}
+        curve, peak, paused = [], ZERO, None
+        adverse = (self.costs.assumed_half_spread_bps + self.costs.slippage_bps) / BPS
+        tax_log = []
+        prev_equity = None
+        for i, d in enumerate(days[:-1]):
+            nxt = days[i + 1]
+            as_of = datetime.combine(d, time(18, 30), TOR)  # after end-of-day data is published
+            brief = self.research.brief(as_of, nxt)
+            held_expo = {k: 1.0 for k, v in self.holdings.items() if v > 0}
+            sigs = self.builder.signals(as_of, held_expo)
+            decisions = self.risk.review_signals(sigs, brief, paused=paused)
+            for dec in decisions:
+                for r in dec.reasons:
+                    key = r.split(":")[0]
+                    blocked[key] = blocked.get(key, 0) + 1
+            allowed_keys = {(x.strategy, x.instrument_id) for x in decisions if x.outcome is Outcome.ALLOW}
+            allowed = [s for s in sigs if (s.strategy, s.instrument_id) in allowed_keys]
+            equity = self.cash + sum((q * Decimal(str(brief.instruments[k].last_close))
+                                      for k, q in self.holdings.items() if q and k in brief.instruments), ZERO)
+            investable = max(equity - self.tax.reserve, ZERO)
+            orders, pm_notes = self.pm.plan(allowed, brief, self.holdings, investable)
+            ok, risk_notes = self.risk.check_orders(orders, equity=equity,
+                                                    spendable=max(self.cash - self.tax.reserve, ZERO),
+                                                    holdings=self.holdings)
+            if i < verbose_days or orders:
+                self._say(d, "DataResearch", "ResearchBrief", {"caution": brief.caution,
+                                                               "events_next_session": brief.events_next_session,
+                                                               "llm": brief.llm_status})
+                self._say(d, "StrategyBuilder", "Signals", [asdict(s) for s in sigs if s.mode == "LIVE_PAPER"]
+                          or "no edge-tested signals (shadow only)")
+                self._say(d, "RiskCompliance", "SignalDecisions", [asdict(x) for x in decisions])
+                self._say(d, "PortfolioManager", "Orders", [asdict(o) for o in orders] or pm_notes or "no change")
+                self._say(d, "RiskCompliance", "PreTradeCheck", {"approved": len(ok), "notes": risk_notes})
+            # Paper fills at next open; a limit order fills only if the open (with adverse costs) is inside it.
+            for o in ok:
+                bar = next((b for b in bars_as_of(self.prices, o.instrument_id,
+                                                  datetime.combine(nxt, time(23, 59), TOR)) if b.day == nxt), None)
+                if bar is None:
+                    continue
+                opn = Decimal(str(bar.open))
+                px = (opn * (1 + adverse) if o.side is Side.BUY else opn * (1 - adverse)).quantize(Decimal("0.0001"))
+                if (o.side is Side.BUY and px > o.limit_price) or (o.side is Side.SELL and px < o.limit_price):
+                    self._say(nxt, "Execution", "Unfilled", f"{o.side} {o.instrument_id} open {opn} vs limit {o.limit_price}")
+                    continue
+                if o.side is Side.BUY:
+                    self.cash -= o.quantity * px
+                    self.holdings[o.instrument_id] = self.holdings.get(o.instrument_id, ZERO) + o.quantity
+                else:
+                    self.cash += o.quantity * px
+                    self.holdings[o.instrument_id] -= o.quantity
+                self.tax.on_fill(nxt, o.instrument_id, o.side, o.quantity, px, ZERO)
+                trades += 1
+                self._say(nxt, "Execution", "PaperFill", f"{o.side} {o.quantity} {o.instrument_id} @ {px}")
+            # Daily loss limit and drawdown pause (risk agent's account-level controls)
+            if prev_equity is not None and self.risk.limits.daily_loss_limit is not None:
+                if prev_equity - equity > self.risk.limits.daily_loss_limit:
+                    paused = "DAILY_LOSS_LIMIT"
+            peak = max(peak, equity)
+            if peak > 0 and (peak - equity) / peak > self.risk.limits.drawdown_pause:
+                paused = paused or "DRAWDOWN_REVIEW"
+            prev_equity = equity
+            curve.append((d, equity))
+            if nxt.month != d.month:
+                t = self.tax.month_end(d)
+                tax_log.append(t)
+                self._say(d, "TaxManager", "MonthlySetAside", t)
+        final = curve[-1][1] if curve else self.cash
+        realized = sum((p for _, p in self.tax.realized), ZERO)
+        return SimResult(start_cash, final, trades, realized, self.tax.reserve, blocked,
+                         list(self.builder.reports.values()), tax_log, self.log, curve)
