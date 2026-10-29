@@ -335,6 +335,41 @@ def cmd_tax_report(args):
     print(md)
 
 
+def cmd_tax_reserve(args):
+    """Monthly tax set-aside for a non-registered trading account (estimate; never moves money)."""
+    from dataclasses import asdict
+
+    from .tax_reserve import TaxProfile, estimate, record_monthly
+
+    cfg = load_config(args.config)
+    rows = read_activity_csv(args.activity, cfg.instruments)
+    types = _kv(args.account_type) or {args.account: "NON_REGISTERED"}
+    rep = compute(_tax_events(rows, cfg, types, {}), coverage_complete=args.coverage_complete)
+    year_end = date.fromisoformat(f"{args.month}-01")
+    ytd = sum((d.gain_cad for d in rep.dispositions if d.date.year == args.year and d.date <= _month_end(year_end)),
+              Decimal(0))
+    profile = TaxProfile(year=args.year, province=args.province, other_income_estimate=to_decimal(args.other_income),
+                         provincial_marginal_rate=to_decimal(args.provincial_rate), treatment=args.treatment,
+                         include_cpp=args.include_cpp, floor_rate=to_decimal(args.floor_rate))
+    if args.record:
+        conn = _db(args)
+        est, change = record_monthly(conn, args.account, profile, ytd, args.month, _now(args), "user:cli")
+    else:
+        est, change = estimate(profile, ytd), None
+    out = {k: str(v) if isinstance(v, Decimal) else v for k, v in asdict(est).items()}
+    if change is not None:
+        out["change_this_month"] = str(change)
+        out["action"] = (f"Earmarked {change} CAD more; move it to a separate savings account yourself if you prefer."
+                         if change > 0 else "No additional set-aside needed this month.")
+    out["incomplete"] = rep.incomplete_reasons
+    _print(out)
+
+
+def _month_end(first: date) -> date:
+    nxt = date(first.year + (first.month == 12), first.month % 12 + 1, 1)
+    return date.fromordinal(nxt.toordinal() - 1)
+
+
 def cmd_activity_report(args):
     cfg = load_config(args.config)
     rows = read_activity_csv(args.activity, cfg.instruments)
@@ -469,6 +504,21 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--owner", action="append", metavar="ACCOUNT=OWNER")
     s.add_argument("--coverage-complete", action="store_true",
                    help="assert ALL your and affiliated persons' accounts are included")
+    s = add("tax-reserve", cmd_tax_reserve, help="monthly tax set-aside estimate for a non-registered trading account")
+    s.add_argument("--config", required=True)
+    s.add_argument("--activity", required=True)
+    s.add_argument("--account", required=True, help="internal id of the non-registered trading account")
+    s.add_argument("--account-type", action="append", metavar="ACCOUNT=TYPE")
+    s.add_argument("--year", type=int, required=True)
+    s.add_argument("--month", required=True, help="YYYY-MM being closed")
+    s.add_argument("--province", help="two-letter code, e.g. ON, QC")
+    s.add_argument("--provincial-rate", required=True, help="your provincial marginal rate assumption, e.g. 0.0505")
+    s.add_argument("--other-income", default="0", help="expected other taxable income this year (CAD)")
+    s.add_argument("--treatment", choices=["BUSINESS", "CAPITAL"], default="BUSINESS")
+    s.add_argument("--include-cpp", action="store_true")
+    s.add_argument("--floor-rate", default="0.25", help="your conservative minimum set-aside fraction")
+    s.add_argument("--coverage-complete", action="store_true")
+    s.add_argument("--record", action="store_true", help="persist the reserve so strategies cannot spend it")
     s = add("activity-report", cmd_activity_report, help="factual 12-month activity statistics")
     s.add_argument("--config", required=True)
     s.add_argument("--activity", required=True)

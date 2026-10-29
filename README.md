@@ -53,6 +53,8 @@ run `record-fill`. Keep real exports in `private/` (git-ignored) or outside the 
 | [docs/runbook.md](docs/runbook.md) | Kill switch, crash recovery, frozen orders, mismatches, backups |
 | [docs/capabilities.md](docs/capabilities.md) | Implemented / simulated / unsupported / blocked |
 | [docs/dependencies.md](docs/dependencies.md) | Pinned versions and licenses |
+| [docs/active_trading_plan.md](docs/active_trading_plan.md) | Webull verification status, cloud/data cost-benefit, strategy evidence, staged plan |
+| [docs/tax_implications_automated_trading.pdf](docs/tax_implications_automated_trading.pdf) | Tax implications of automated trading (PDF) |
 | [docs/samples/](docs/samples/) | Sample review, backtest, tax and activity reports (hypothetical) |
 
 ## Security notes

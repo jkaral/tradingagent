@@ -103,6 +103,12 @@ def internal_book(conn: sqlite3.Connection, account_id: str) -> PortfolioState |
         q = to_decimal(f["quantity"])
         positions[f["instrument_id"]] = positions.get(f["instrument_id"], ZERO) + (q if f["side"] == "BUY" else -q)
     res_cash, res_qty = active_reservations(conn, account_id)
+    # Cash earmarked for tax (tax_reserve.py) is unavailable to strategies.
+    from .tax_reserve import current_reserve
+
+    tax_held = current_reserve(conn, account_id)
+    if tax_held > ZERO:
+        res_cash["CAD"] = res_cash.get("CAD", ZERO) + tax_held
     holdings = {
         iid: Holding(iid, q, min(res_qty.get(iid, ZERO), q)) for iid, q in positions.items() if q != ZERO
     }
