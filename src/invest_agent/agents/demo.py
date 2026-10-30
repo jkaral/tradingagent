@@ -23,7 +23,8 @@ CA_IDS = ["HYP-CA-EQ", "HYP-INTL-EQ", "HYP-CA-BOND"]  # CAD synthetic instrument
 def build_and_run(*, start: date, end: date, trade_from: date, capital: Decimal, planted_edge: bool = False,
                   seed: int = 7, account_type: AccountType = AccountType.NON_REGISTERED,
                   other_income: Decimal = Decimal("5000"), provincial_rate: Decimal = Decimal("0.0505"),
-                  readers=(), council: bool = True) -> SimResult:
+                  readers=(), council: bool = True, daily_loss_limit: Decimal | None = None,
+                  province: str | None = None) -> SimResult:
     specs = {k: v for k, v in __import__("invest_agent.synthetic", fromlist=["DEFAULT_SPECS"]).DEFAULT_SPECS.items()
              if k in CA_IDS}
     obs, fx = generate(start, end, seed=seed, specs=specs)
@@ -34,13 +35,13 @@ def build_and_run(*, start: date, end: date, trade_from: date, capital: Decimal,
     prices = PriceBook(obs, fx)
     cal = synthetic_calendar(start, end, ids)
     costs = CostModel(fx_cost_bps=Decimal("0"))
-    limits = RiskLimits(account_type=account_type)
+    limits = RiskLimits(account_type=account_type, daily_loss_limit=daily_loss_limit)
     orch = Orchestrator(
         DataResearchAgent(prices, cal, ids, readers=readers),
         StrategyBuilderAgent(prices, cal, ids, costs, edge_cfg=EdgeConfig()),
         RiskComplianceAgent(limits),
         PortfolioManagerAgent(limits.max_position_fraction),
-        TaxManagerAgent(TaxProfile(year=2026, province=None, other_income_estimate=other_income,
+        TaxManagerAgent(TaxProfile(year=2026, province=province, other_income_estimate=other_income,
                                    provincial_marginal_rate=provincial_rate, floor_rate=Decimal("0.25"))),
         prices, costs, capital, council=Council() if council else None)
     days = [d for d in trading_days(trade_from, end)]

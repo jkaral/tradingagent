@@ -1,0 +1,14 @@
+# Owner settings (no secrets, no account numbers). Read by `agents-demo` and `tax-reserve` via --profile.
+province = "ON"
+# Ontario lowest provincial rate (5.05%; Ontario BPA $12,989 for 2026, per secondary sources - verify on ontario.ca).
+# The tax manager applies this flat, ignoring the Ontario basic personal amount, so it errs high.
+provincial_marginal_rate = "0.0505"
+other_income_estimate = "5000"   # 2026 summer jobs; update when you start a job
+tax_treatment = "BUSINESS"       # plan for active trading being business income
+tax_floor_rate = "0.25"          # your set-aside buffer
+
+account_type = "NON_REGISTERED"  # active strategies are blocked in the TFSA
+daily_loss_limit = "100"         # CAD; set by owner 2026-10-30. Trading pauses for review when exceeded.
+
+broker = "WEBULL_CA"
+broker_permission_status = "PENDING"  # becomes a file reference to Webull's written confirmation

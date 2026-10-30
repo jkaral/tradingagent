@@ -348,9 +348,19 @@ def cmd_tax_reserve(args):
     year_end = date.fromisoformat(f"{args.month}-01")
     ytd = sum((d.gain_cad for d in rep.dispositions if d.date.year == args.year and d.date <= _month_end(year_end)),
               Decimal(0))
-    profile = TaxProfile(year=args.year, province=args.province, other_income_estimate=to_decimal(args.other_income),
-                         provincial_marginal_rate=to_decimal(args.provincial_rate), treatment=args.treatment,
-                         include_cpp=args.include_cpp, floor_rate=to_decimal(args.floor_rate))
+    prov, rate, other, treat, floor = (args.province, args.provincial_rate, args.other_income, args.treatment,
+                                       args.floor_rate)
+    if args.profile:
+        from .owner import load_owner_profile
+
+        op = load_owner_profile(args.profile)
+        prov, rate, other, treat, floor = (op.province, op.provincial_marginal_rate, op.other_income_estimate,
+                                           op.tax_treatment, op.tax_floor_rate)
+    if rate is None:
+        raise SystemExit("give --provincial-rate or --profile")
+    profile = TaxProfile(year=args.year, province=prov, other_income_estimate=to_decimal(other),
+                         provincial_marginal_rate=to_decimal(rate), treatment=treat,
+                         include_cpp=args.include_cpp, floor_rate=to_decimal(floor))
     if args.record:
         conn = _db(args)
         est, change = record_monthly(conn, args.account, profile, ytd, args.month, _now(args), "user:cli")
@@ -407,10 +417,18 @@ def cmd_agents_demo(args):
     from .agents.demo import build_and_run, report_md
     from .schemas import AccountType
 
+    kw = dict(account_type=AccountType(args.account_type), other_income=to_decimal(args.other_income),
+              provincial_rate=to_decimal(args.provincial_rate), daily_loss_limit=None, province=None)
+    if args.profile:
+        from .owner import load_owner_profile
+
+        op = load_owner_profile(args.profile)
+        kw.update(account_type=AccountType(op.account_type), other_income=op.other_income_estimate,
+                  provincial_rate=op.provincial_marginal_rate, daily_loss_limit=op.daily_loss_limit,
+                  province=op.province)
     r = build_and_run(start=date.fromisoformat(args.history_start), end=date.fromisoformat(args.end),
                       trade_from=date.fromisoformat(args.trade_from), capital=to_decimal(args.capital),
-                      planted_edge=args.planted_edge, account_type=AccountType(args.account_type),
-                      other_income=to_decimal(args.other_income), provincial_rate=to_decimal(args.provincial_rate))
+                      planted_edge=args.planted_edge, **kw)
     md = report_md(r, title=f"Multi-agent paper simulation (capital {args.capital} CAD"
                             f"{', planted test trend' if args.planted_edge else ''})")
     if args.out:
@@ -532,7 +550,8 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--year", type=int, required=True)
     s.add_argument("--month", required=True, help="YYYY-MM being closed")
     s.add_argument("--province", help="two-letter code, e.g. ON, QC")
-    s.add_argument("--provincial-rate", required=True, help="your provincial marginal rate assumption, e.g. 0.0505")
+    s.add_argument("--provincial-rate", help="your provincial marginal rate assumption, e.g. 0.0505")
+    s.add_argument("--profile", help="owner profile TOML (province, rate, income, treatment, floor)")
     s.add_argument("--other-income", default="0", help="expected other taxable income this year (CAD)")
     s.add_argument("--treatment", choices=["BUSINESS", "CAPITAL"], default="BUSINESS")
     s.add_argument("--include-cpp", action="store_true")
@@ -562,6 +581,7 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--other-income", default="5000")
     s.add_argument("--provincial-rate", default="0.0505")
     s.add_argument("--out", help="write the Markdown report (and a .log.jsonl message log) here")
+    s.add_argument("--profile", help="owner profile TOML (e.g. config/owner-profile.toml); overrides the flags above")
     s = add("backup", cmd_backup, help="online backup of the database")
     s.add_argument("--dest", required=True)
     s = add("verify-backup", cmd_verify_backup, help="restore a backup to a temp dir and verify it")
