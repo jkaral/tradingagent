@@ -13,9 +13,6 @@ daily_loss_fraction = "0.10"     # 10% of start-of-day equity; set by owner 2026
 # The SMALLER of the two applies (on 100 CAD: 10 CAD/day). Exceeding it pauses new trading for your review.
 monthly_loss_fraction = "0.10"   # "what looks bad": a month down 10% from its start stops NEW positions until next month.
 
-# "What looks good" (owner goal, 2026-10-30): 1,000 CAD of trading profit per month while the account is 100-5,000 CAD.
-# Reported against in monthly reviews. It NEVER changes position size or risk: chasing it would break the loss limit.
-monthly_profit_goal = "1000"
 
 broker = "WEBULL_CA"
 broker_permission_status = "PENDING"  # becomes a file reference to Webull's written confirmation
@@ -42,3 +39,12 @@ action = "Eligible to EVALUATE Claude Sonnet 5.5: shadow-test it against the Hai
 threshold = "30000"
 model = "claude-opus-5-5"
 action = "Eligible to EVALUATE Claude Opus 5.5 for the chair role only: shadow-test against Sonnet for 3 months; keep the cheaper model unless Opus measurably adds value after cost."
+
+# Success criteria (adopted by owner 2026-10-30; replaces the earlier 1,000 CAD/month goal).
+# "Looks good" only if ALL hold over >= min_months (paper first, then small live). Reporting only: never a risk input.
+[success_criteria]
+min_months = 6
+benchmark = "broad index ETF held passively (owner to choose the ETF)"
+max_monthly_loss = "0.10"    # no calendar month worse than -10%
+max_drawdown = "0.15"        # never more than 15% below peak
+max_live_paper_gap = "0.05"  # live annualised return within 5 points of paper over the same period

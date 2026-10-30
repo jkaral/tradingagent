@@ -57,6 +57,7 @@ run `record-fill`. Keep real exports in `private/` (git-ignored) or outside the 
 | [docs/tax_implications_automated_trading.pdf](docs/tax_implications_automated_trading.pdf) | Tax implications of automated trading (PDF) |
 | [docs/multi_agent_prototype.md](docs/multi_agent_prototype.md) | Five-agent paper prototype and the profit detector |
 | [docs/webull_setup.md](docs/webull_setup.md) | Step-by-step Webull Canada account and API access, email template |
+| [docs/learning_from_mistakes.md](docs/learning_from_mistakes.md) | Research: how trading systems learn from mistakes, and the planned learning loop |
 | [docs/architecture_layers.md](docs/architecture_layers.md) | Your five-layer architecture mapped to the code: exists / add / defer |
 | [docs/ai_trading_landscape.md](docs/ai_trading_landscape.md) | What current AI trading-bot projects do (Oct 2026) |
 | [docs/samples/](docs/samples/) | Sample review, backtest, tax and activity reports (hypothetical) |

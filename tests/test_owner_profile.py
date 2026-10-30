@@ -40,7 +40,15 @@ def test_smaller_of_dollar_and_percentage_limit_applies():
 
 def test_monthly_limits_loaded_and_goal_does_not_change_risk():
     p = load_owner_profile(ROOT / "config" / "owner-profile.toml")
-    assert p.monthly_loss_fraction == D("0.10") and p.monthly_profit_goal == D("1000")
+    assert p.monthly_loss_fraction == D("0.10")
     import dataclasses
     fields = {f.name for f in dataclasses.fields(RiskLimits)}
-    assert "monthly_profit_goal" not in fields  # the goal is reporting only, never a risk input
+    assert not any("success" in f or "goal" in f for f in fields)  # criteria are reporting only, never risk inputs
+
+
+def test_profile_top_level_keys_not_swallowed_by_tables():
+    import tomllib
+    raw = tomllib.loads((ROOT / "config" / "owner-profile.toml").read_text())
+    for k in ("province", "broker", "account_status", "llm_budget_max_fraction", "daily_loss_fraction"):
+        assert k in raw, k
+    assert load_owner_profile(ROOT / "config" / "owner-profile.toml").broker == "WEBULL_CA"
