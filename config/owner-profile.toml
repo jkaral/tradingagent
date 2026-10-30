@@ -11,6 +11,11 @@ account_type = "NON_REGISTERED"  # active strategies are blocked in the TFSA
 daily_loss_limit = "100"         # CAD; set by owner 2026-10-30.
 daily_loss_fraction = "0.10"     # 10% of start-of-day equity; set by owner 2026-10-30.
 # The SMALLER of the two applies (on 100 CAD: 10 CAD/day). Exceeding it pauses new trading for your review.
+monthly_loss_fraction = "0.10"   # "what looks bad": a month down 10% from its start stops NEW positions until next month.
+
+# "What looks good" (owner goal, 2026-10-30): 1,000 CAD of trading profit per month while the account is 100-5,000 CAD.
+# Reported against in monthly reviews. It NEVER changes position size or risk: chasing it would break the loss limit.
+monthly_profit_goal = "1000"
 
 broker = "WEBULL_CA"
 broker_permission_status = "PENDING"  # becomes a file reference to Webull's written confirmation

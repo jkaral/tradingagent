@@ -24,7 +24,7 @@ def build_and_run(*, start: date, end: date, trade_from: date, capital: Decimal,
                   seed: int = 7, account_type: AccountType = AccountType.NON_REGISTERED,
                   other_income: Decimal = Decimal("5000"), provincial_rate: Decimal = Decimal("0.0505"),
                   readers=(), council: bool = True, daily_loss_limit: Decimal | None = None,
-                  daily_loss_fraction: Decimal | None = None,
+                  daily_loss_fraction: Decimal | None = None, monthly_loss_fraction: Decimal | None = None,
                   province: str | None = None) -> SimResult:
     specs = {k: v for k, v in __import__("invest_agent.synthetic", fromlist=["DEFAULT_SPECS"]).DEFAULT_SPECS.items()
              if k in CA_IDS}
@@ -37,7 +37,7 @@ def build_and_run(*, start: date, end: date, trade_from: date, capital: Decimal,
     cal = synthetic_calendar(start, end, ids)
     costs = CostModel(fx_cost_bps=Decimal("0"))
     limits = RiskLimits(account_type=account_type, daily_loss_limit=daily_loss_limit,
-                        daily_loss_fraction=daily_loss_fraction)
+                        daily_loss_fraction=daily_loss_fraction, monthly_loss_fraction=monthly_loss_fraction)
     orch = Orchestrator(
         DataResearchAgent(prices, cal, ids, readers=readers),
         StrategyBuilderAgent(prices, cal, ids, costs, edge_cfg=EdgeConfig()),

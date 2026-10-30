@@ -36,3 +36,11 @@ def test_smaller_of_dollar_and_percentage_limit_applies():
     assert lim.effective_daily_loss_limit(D("100")) == D("10.00")   # 10% wins on a small account
     assert lim.effective_daily_loss_limit(D("5000")) == D("100")    # dollar cap wins once 10% exceeds it
     assert RiskLimits().effective_daily_loss_limit(D("100")) is None
+
+
+def test_monthly_limits_loaded_and_goal_does_not_change_risk():
+    p = load_owner_profile(ROOT / "config" / "owner-profile.toml")
+    assert p.monthly_loss_fraction == D("0.10") and p.monthly_profit_goal == D("1000")
+    import dataclasses
+    fields = {f.name for f in dataclasses.fields(RiskLimits)}
+    assert "monthly_profit_goal" not in fields  # the goal is reporting only, never a risk input

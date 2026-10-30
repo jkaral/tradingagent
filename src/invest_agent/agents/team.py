@@ -193,6 +193,7 @@ class RiskLimits:
     max_orders_per_day: int = 4
     daily_loss_limit: Decimal | None = None  # CAD; None = not yet decided (would block live)
     daily_loss_fraction: Decimal | None = None  # fraction of start-of-day equity, e.g. 0.10
+    monthly_loss_fraction: Decimal | None = None  # fraction of start-of-month equity, e.g. 0.10
 
     def effective_daily_loss_limit(self, start_of_day_equity: Decimal) -> Decimal | None:
         """The SMALLER of the dollar limit and the percentage limit (either may be unset)."""
@@ -372,6 +373,7 @@ class Orchestrator:
         verdicts: dict[str, int] = {}
         discarded = cannot_afford = 0
         curve, peak, paused = [], ZERO, None
+        month_start_equity: Decimal | None = None
         adverse = (self.costs.assumed_half_spread_bps + self.costs.slippage_bps) / BPS
         tax_log = []
         prev_equity = None
@@ -454,9 +456,23 @@ class Orchestrator:
             peak = max(peak, equity)
             if peak > 0 and (peak - equity) / peak > self.risk.limits.drawdown_pause:
                 paused = paused or "DRAWDOWN_REVIEW"
+            # Monthly loss limit: measured from the first equity of the month. New entries stop for
+            # the rest of the month; exits continue. It cannot guarantee a smaller loss (gaps).
+            if month_start_equity is None:
+                month_start_equity = equity
+            mlf = self.risk.limits.monthly_loss_fraction
+            if mlf is not None and month_start_equity > 0 and paused is None:
+                if (month_start_equity - equity) / month_start_equity >= mlf:
+                    paused = "MONTHLY_LOSS_LIMIT"
+                    self._say(d, "RiskCompliance", "MonthlyLossLimit",
+                              f"down {(month_start_equity - equity) / month_start_equity:.1%} this month "
+                              f"(limit {mlf:.0%}): no new positions until next month; review required")
             prev_equity = equity
             curve.append((d, equity))
             if nxt.month != d.month:
+                month_start_equity = None
+                if paused == "MONTHLY_LOSS_LIMIT":
+                    paused = None  # a new month starts fresh; daily-limit and drawdown pauses still need review
                 t = self.tax.month_end(d)
                 tax_log.append(t)
                 self._say(d, "TaxManager", "MonthlySetAside", t)

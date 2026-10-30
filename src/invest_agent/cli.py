@@ -425,7 +425,7 @@ def cmd_agents_demo(args):
         op = load_owner_profile(args.profile)
         kw.update(account_type=AccountType(op.account_type), other_income=op.other_income_estimate,
                   provincial_rate=op.provincial_marginal_rate, daily_loss_limit=op.daily_loss_limit,
-                  daily_loss_fraction=op.daily_loss_fraction,
+                  daily_loss_fraction=op.daily_loss_fraction, monthly_loss_fraction=op.monthly_loss_fraction,
                   province=op.province)
     r = build_and_run(start=date.fromisoformat(args.history_start), end=date.fromisoformat(args.end),
                       trade_from=date.fromisoformat(args.trade_from), capital=to_decimal(args.capital),

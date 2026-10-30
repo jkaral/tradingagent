@@ -20,6 +20,8 @@ class OwnerProfile:
     account_type: str
     daily_loss_limit: Decimal | None
     daily_loss_fraction: Decimal | None
+    monthly_loss_fraction: Decimal | None
+    monthly_profit_goal: Decimal | None
     broker: str
     broker_permission_status: str
 
@@ -34,6 +36,8 @@ def load_owner_profile(path: str | Path) -> OwnerProfile:
         account_type=r.get("account_type", "NON_REGISTERED"),
         daily_loss_limit=to_decimal(dll) if dll not in (None, "") else None,
         daily_loss_fraction=to_decimal(r["daily_loss_fraction"]) if r.get("daily_loss_fraction") else None,
+        monthly_loss_fraction=to_decimal(r["monthly_loss_fraction"]) if r.get("monthly_loss_fraction") else None,
+        monthly_profit_goal=to_decimal(r["monthly_profit_goal"]) if r.get("monthly_profit_goal") else None,
         broker=r.get("broker", "UNKNOWN"), broker_permission_status=r.get("broker_permission_status", "PENDING"))
     if prof.daily_loss_limit is not None and prof.daily_loss_limit <= 0:
         raise ValueError("daily_loss_limit must be positive")
