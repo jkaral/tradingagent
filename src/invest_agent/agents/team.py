@@ -192,6 +192,14 @@ class RiskLimits:
     max_position_fraction: Decimal = Decimal("0.5")
     max_orders_per_day: int = 4
     daily_loss_limit: Decimal | None = None  # CAD; None = not yet decided (would block live)
+    daily_loss_fraction: Decimal | None = None  # fraction of start-of-day equity, e.g. 0.10
+
+    def effective_daily_loss_limit(self, start_of_day_equity: Decimal) -> Decimal | None:
+        """The SMALLER of the dollar limit and the percentage limit (either may be unset)."""
+        limits = [x for x in (self.daily_loss_limit,
+                              start_of_day_equity * self.daily_loss_fraction if self.daily_loss_fraction else None)
+                  if x is not None]
+        return min(limits) if limits else None
     drawdown_pause: Decimal = Decimal("0.25")
     min_price: Decimal = Decimal("1.00")  # no penny stocks
 
@@ -253,7 +261,7 @@ class RiskComplianceAgent:
                     continue
                 spent += n
             ok.append(o)
-        if self.limits.daily_loss_limit is None:
+        if self.limits.daily_loss_limit is None and self.limits.daily_loss_fraction is None:
             notes.append("NOTE: daily loss limit not set; required before any live use")
         return ok, notes
 
@@ -437,9 +445,12 @@ class Orchestrator:
                 trades += 1
                 self._say(nxt, "Execution", "PaperFill", f"{o.side} {o.quantity} {o.instrument_id} @ {px}")
             # Daily loss limit and drawdown pause (risk agent's account-level controls)
-            if prev_equity is not None and self.risk.limits.daily_loss_limit is not None:
-                if prev_equity - equity > self.risk.limits.daily_loss_limit:
+            if prev_equity is not None:
+                lim = self.risk.limits.effective_daily_loss_limit(prev_equity)
+                if lim is not None and prev_equity - equity > lim:
                     paused = "DAILY_LOSS_LIMIT"
+                    self._say(d, "RiskCompliance", "DailyLossLimit",
+                              f"lost {round_money(prev_equity - equity, 'CAD')} vs limit {round_money(lim, 'CAD')}: paused for review")
             peak = max(peak, equity)
             if peak > 0 and (peak - equity) / peak > self.risk.limits.drawdown_pause:
                 paused = paused or "DRAWDOWN_REVIEW"

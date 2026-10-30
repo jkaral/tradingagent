@@ -27,3 +27,12 @@ def test_daily_loss_limit_pauses_new_trading():
     assert d[0].outcome.value == "BLOCK" and "PAUSED:DAILY_LOSS_LIMIT" in d[0].reasons
     ok, notes = risk.check_orders([], equity=D("300"), spendable=D("300"), holdings={})
     assert not any("daily loss limit not set" in n for n in notes)
+
+
+def test_smaller_of_dollar_and_percentage_limit_applies():
+    p = load_owner_profile(ROOT / "config" / "owner-profile.toml")
+    assert p.daily_loss_fraction == D("0.10")
+    lim = RiskLimits(daily_loss_limit=p.daily_loss_limit, daily_loss_fraction=p.daily_loss_fraction)
+    assert lim.effective_daily_loss_limit(D("100")) == D("10.00")   # 10% wins on a small account
+    assert lim.effective_daily_loss_limit(D("5000")) == D("100")    # dollar cap wins once 10% exceeds it
+    assert RiskLimits().effective_daily_loss_limit(D("100")) is None

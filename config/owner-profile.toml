@@ -8,7 +8,9 @@ tax_treatment = "BUSINESS"       # plan for active trading being business income
 tax_floor_rate = "0.25"          # your set-aside buffer
 
 account_type = "NON_REGISTERED"  # active strategies are blocked in the TFSA
-daily_loss_limit = "100"         # CAD; set by owner 2026-10-30. Trading pauses for review when exceeded.
+daily_loss_limit = "100"         # CAD; set by owner 2026-10-30.
+daily_loss_fraction = "0.10"     # 10% of start-of-day equity; set by owner 2026-10-30.
+# The SMALLER of the two applies (on 100 CAD: 10 CAD/day). Exceeding it pauses new trading for your review.
 
 broker = "WEBULL_CA"
 broker_permission_status = "PENDING"  # becomes a file reference to Webull's written confirmation
