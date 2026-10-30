@@ -12,7 +12,7 @@ daily_loss_limit = "100"         # CAD; set by owner 2026-10-30. Trading pauses 
 
 broker = "WEBULL_CA"
 broker_permission_status = "PENDING"  # becomes a file reference to Webull's written confirmation
-account_status = "CASH_ACCOUNT_APPLICATION_SUBMITTED 2026-10-30"  # awaiting Webull approval
+account_status = "APPROVED_AND_FUNDED 2026-10-30: 100 CAD deposited"  # next: API application + written permission
 
 # ---------------------------------------------------------------------------
 # Account milestones (trading cash account equity, CAD). Each fires once; re-arms below 80%.
