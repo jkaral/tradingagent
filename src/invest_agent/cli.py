@@ -440,6 +440,19 @@ def cmd_agents_demo(args):
     print(md)
 
 
+def cmd_milestones(args):
+    """Check account-value milestones; prints notifications (and records them) when one is crossed."""
+    from .milestones import check, load_plan
+
+    plan = load_plan(args.profile)
+    conn = _db(args)
+    alerts = check(conn, args.account, plan, equity=to_decimal(args.equity), net_deposits=to_decimal(args.deposits),
+                   now=_now(args), actor="user:cli")
+    _print({"notify": [a.message for a in alerts], "kinds": [a.kind for a in alerts],
+            "next": next((f"{m.threshold} CAD -> {m.model}" for m in plan.milestones
+                          if to_decimal(args.equity) < m.threshold), "all milestones reached")})
+
+
 def cmd_backup(args):
     conn = _db(args)
     Path(args.dest).parent.mkdir(parents=True, exist_ok=True)
@@ -582,6 +595,11 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--provincial-rate", default="0.0505")
     s.add_argument("--out", help="write the Markdown report (and a .log.jsonl message log) here")
     s.add_argument("--profile", help="owner profile TOML (e.g. config/owner-profile.toml); overrides the flags above")
+    s = add("milestones", cmd_milestones, help="check account-value milestones and print notifications")
+    s.add_argument("--profile", default="config/owner-profile.toml")
+    s.add_argument("--account", default="webull-cash")
+    s.add_argument("--equity", required=True, help="current account equity, CAD")
+    s.add_argument("--deposits", default="0", help="your net deposits to date, CAD")
     s = add("backup", cmd_backup, help="online backup of the database")
     s.add_argument("--dest", required=True)
     s = add("verify-backup", cmd_verify_backup, help="restore a backup to a temp dir and verify it")

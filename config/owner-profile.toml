@@ -13,3 +13,25 @@ daily_loss_limit = "100"         # CAD; set by owner 2026-10-30. Trading pauses 
 broker = "WEBULL_CA"
 broker_permission_status = "PENDING"  # becomes a file reference to Webull's written confirmation
 account_status = "CASH_ACCOUNT_APPLICATION_SUBMITTED 2026-10-30"  # awaiting Webull approval
+
+# ---------------------------------------------------------------------------
+# Account milestones (trading cash account equity, CAD). Each fires once; re-arms below 80%.
+# A model milestone means "start a shadow evaluation", not "switch now".
+# ---------------------------------------------------------------------------
+milestone_rearm_fraction = "0.8"
+llm_budget_max_fraction = "0.005"   # model spend capped at 0.5% of equity per month
+
+[[milestones]]
+threshold = "5000"
+model = "claude-haiku-5-5"
+action = "Time to upgrade the council to Claude Haiku 5.5: run it in shadow mode beside the rule-based council for at least 2 months, and promote it only if it beats the rules on your pre-set criteria after its cost."
+
+[[milestones]]
+threshold = "15000"
+model = "claude-sonnet-5-5"
+action = "Eligible to EVALUATE Claude Sonnet 5.5: shadow-test it against the Haiku council for 3 months; promote only if it improves after-cost, risk-adjusted results, not just its explanations."
+
+[[milestones]]
+threshold = "30000"
+model = "claude-opus-5-5"
+action = "Eligible to EVALUATE Claude Opus 5.5 for the chair role only: shadow-test against Sonnet for 3 months; keep the cheaper model unless Opus measurably adds value after cost."
