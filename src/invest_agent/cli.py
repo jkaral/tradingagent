@@ -454,6 +454,40 @@ def cmd_milestones(args):
                           if to_decimal(args.equity) < m.threshold), "all milestones reached")})
 
 
+def cmd_learning_loop(args):
+    """Post-mortems + challengers in shadow on SYNTHETIC data (steps 2-3 of the learning loop)."""
+    from .agents.demo import learning_loop
+    from .scorecard import load_criteria
+
+    kw = {}
+    if args.profile:
+        from .owner import load_owner_profile
+
+        op = load_owner_profile(args.profile)
+        kw = dict(daily_loss_limit=op.daily_loss_limit, daily_loss_fraction=op.daily_loss_fraction,
+                  monthly_loss_fraction=op.monthly_loss_fraction, province=op.province,
+                  provincial_rate=op.provincial_marginal_rate, other_income=op.other_income_estimate)
+    from .agents.challengers import ProposalRejected, validate_external
+    from .agents.demo import CHAMPION_PARAMS
+
+    extra = []
+    for prop in args.propose or []:
+        k, v = prop.split("=", 1)
+        try:
+            extra.append(validate_external({"param": k, "value": float(v), "rationale": "owner/external proposal"},
+                                           CHAMPION_PARAMS, "external"))
+        except (ProposalRejected, ValueError) as exc:
+            raise SystemExit(f"proposal {prop!r} rejected: {exc}")
+    md = learning_loop(start=date.fromisoformat(args.history_start), end=date.fromisoformat(args.end),
+                       trade_from=date.fromisoformat(args.trade_from), capital=to_decimal(args.capital),
+                       planted_edge=args.planted_edge,
+                       criteria=load_criteria(args.profile) if args.profile else None, extra_specs=extra, **kw)
+    if args.out:
+        Path(args.out).parent.mkdir(parents=True, exist_ok=True)
+        Path(args.out).write_text(md, encoding="utf-8")
+    print(md)
+
+
 def cmd_backup(args):
     conn = _db(args)
     Path(args.dest).parent.mkdir(parents=True, exist_ok=True)
@@ -601,6 +635,16 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--account", default="webull-cash")
     s.add_argument("--equity", required=True, help="current account equity, CAD")
     s.add_argument("--deposits", default="0", help="your net deposits to date, CAD")
+    s = add("learning-loop", cmd_learning_loop, help="post-mortems + shadow challengers (SYNTHETIC)")
+    s.add_argument("--capital", default="300")
+    s.add_argument("--history-start", default="2022-01-03")
+    s.add_argument("--trade-from", default="2024-01-02")
+    s.add_argument("--end", default="2026-10-22")
+    s.add_argument("--planted-edge", action="store_true")
+    s.add_argument("--profile", default="config/owner-profile.toml")
+    s.add_argument("--out")
+    s.add_argument("--propose", action="append", metavar="PARAM=VALUE",
+                   help="extra challenger from you or an external optimiser (validated against an allow-list)")
     s = add("backup", cmd_backup, help="online backup of the database")
     s.add_argument("--dest", required=True)
     s = add("verify-backup", cmd_verify_backup, help="restore a backup to a temp dir and verify it")

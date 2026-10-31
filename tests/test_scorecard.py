@@ -21,6 +21,7 @@ def _series(daily: float, days: int, start: float = 1000.0, shock_day: int | Non
 def test_criteria_loaded_from_profile():
     c = load_criteria(PROFILE)
     assert (c.min_months, c.max_monthly_loss, c.max_drawdown, c.max_live_paper_gap) == (6, 0.10, 0.15, 0.05)
+    assert c.benchmark == "VFV"
 
 
 def test_looks_good_when_all_pass():

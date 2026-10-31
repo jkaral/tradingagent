@@ -58,19 +58,20 @@ class Event:
 
 
 class EventCalendar:
-    def __init__(self, events: list[Event]):
+    def __init__(self, events: list[Event], earnings_window_days: int = 1):
         self.events = sorted(events, key=lambda e: e.day)
+        self.earnings_window_days = earnings_window_days  # block entries this many days before earnings
 
     def known_as_of(self, as_of: datetime) -> list[Event]:
         return [e for e in self.events if e.published_at <= as_of]
 
     def blackout(self, instrument_id: str, day: date, as_of: datetime) -> list[Event]:
-        """Events on ``day`` (or the day before, for earnings) that were known by ``as_of``."""
+        """Events on ``day`` (or up to ``earnings_window_days`` before earnings) known by ``as_of``."""
         hits = []
         for e in self.known_as_of(as_of):
             if e.instrument_id not in (None, instrument_id):
                 continue
-            if e.day == day or (e.kind == "EARNINGS" and e.day == day + timedelta(days=1)):
+            if e.day == day or (e.kind == "EARNINGS" and 0 < (e.day - day).days <= self.earnings_window_days):
                 hits.append(e)
         return hits
 

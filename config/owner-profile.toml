@@ -44,7 +44,8 @@ action = "Eligible to EVALUATE Claude Opus 5.5 for the chair role only: shadow-t
 # "Looks good" only if ALL hold over >= min_months (paper first, then small live). Reporting only: never a risk input.
 [success_criteria]
 min_months = 6
-benchmark = "broad index ETF held passively (owner to choose the ETF)"
+benchmark = "VFV"                 # Vanguard S&P 500 Index ETF (CAD), chosen by owner 2026-10-31
+benchmark_exchange = "TSX"        # held passively, buy-and-hold, total value in CAD
 max_monthly_loss = "0.10"    # no calendar month worse than -10%
 max_drawdown = "0.15"        # never more than 15% below peak
 max_live_paper_gap = "0.05"  # live annualised return within 5 points of paper over the same period

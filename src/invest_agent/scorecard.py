@@ -30,7 +30,7 @@ class SuccessCriteria:
     max_monthly_loss: float = 0.10
     max_drawdown: float = 0.15
     max_live_paper_gap: float = 0.05
-    benchmark: str = "broad index ETF (to be chosen)"
+    benchmark: str = "VFV"
 
 
 @dataclass
@@ -60,7 +60,7 @@ def load_criteria(path: str | Path) -> SuccessCriteria:
     return SuccessCriteria(int(r.get("min_months", 6)), float(to_decimal(r.get("max_monthly_loss", "0.10"))),
                            float(to_decimal(r.get("max_drawdown", "0.15"))),
                            float(to_decimal(r.get("max_live_paper_gap", "0.05"))),
-                           r.get("benchmark", "broad index ETF (to be chosen)"))
+                           r.get("benchmark", "VFV"))
 
 
 def _monthly_returns(dates: list[date], idx: list[float]) -> dict[str, float]:

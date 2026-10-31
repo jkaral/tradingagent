@@ -30,6 +30,7 @@ from ..schemas import AccountType, Outcome, Side
 from ..tax_reserve import TaxProfile, estimate
 from .council import Council, CouncilDecision, EvidencePacket
 from .edge import EdgeConfig, EdgeReport, Verdict, evaluate
+from .postmortem import ClosedTrade, PostMortem, TradeContext, classify
 from .reflection import ReflectionLog
 from .signals import STRATEGIES, TOR, EventCalendar, Rule, bars_as_of, run_rule
 
@@ -350,6 +351,7 @@ class SimResult:
     discarded_arguments: int = 0
     reflection: list[str] = field(default_factory=list)
     cannot_afford: int = 0
+    postmortems: list[PostMortem] = field(default_factory=list)
 
 
 class Orchestrator:
@@ -360,6 +362,8 @@ class Orchestrator:
         self.council, self.reflection = council, reflection or ReflectionLog()
         self._entry_args: dict[str, list[str]] = {}
         self._council_sized: set[str] = set()  # positions the council sized; no daily top-ups
+        self._open_ctx: dict[str, TradeContext] = {}
+        self.postmortems: list[PostMortem] = []
         self.prices, self.costs = prices, costs
         self.cash, self.holdings = cash, {}
         self.log: list[dict] = []
@@ -441,9 +445,16 @@ class Orchestrator:
                 self.tax.on_fill(nxt, o.instrument_id, o.side, o.quantity, px, ZERO)
                 if o.side is Side.BUY and was_flat:
                     self.reflection.on_open(o.instrument_id, nxt, self._entry_args.get(o.instrument_id, []))
+                    rep = self._best_report(o.instrument_id)
+                    ib = brief.instruments.get(o.instrument_id)
+                    self._open_ctx[o.instrument_id] = TradeContext(
+                        o.instrument_id, nxt, px, Decimal(str(ib.last_close)) if ib else px, adverse,
+                        list(brief.caution.get(o.instrument_id, [])), ib.vol_20d if ib else 0.0,
+                        rep.annualised_net if rep else None, rep.verdict.value if rep else None)
                 elif o.side is Side.SELL and self.holdings[o.instrument_id] == ZERO:
                     self.reflection.on_close(o.instrument_id, nxt, self.tax.realized[-1][1])
                     self._council_sized.discard(o.instrument_id)
+                    self._post_mortem(o.instrument_id, nxt, px, brief)
                 trades += 1
                 self._say(nxt, "Execution", "PaperFill", f"{o.side} {o.quantity} {o.instrument_id} @ {px}")
             # Daily loss limit and drawdown pause (risk agent's account-level controls)
@@ -480,7 +491,30 @@ class Orchestrator:
         realized = sum((p for _, p in self.tax.realized), ZERO)
         return SimResult(start_cash, final, trades, realized, self.tax.reserve, blocked,
                          list(self.builder.reports.values()), tax_log, self.log, curve, verdicts, discarded,
-                         self.reflection.suggestions(), cannot_afford)
+                         self.reflection.suggestions(), cannot_afford, list(self.postmortems))
+
+    def _best_report(self, iid: str) -> EdgeReport | None:
+        reps = [r for (_, i), r in self.builder.reports.items() if i == iid]
+        return max(reps, key=lambda r: (r.verdict is Verdict.CANDIDATE_EDGE, r.annualised_net), default=None)
+
+    def _post_mortem(self, iid: str, exit_day: date, exit_px: Decimal, brief: ResearchBrief) -> None:
+        ctx = self._open_ctx.pop(iid, None)
+        if ctx is None:
+            return
+        bars = [b for b in bars_as_of(self.prices, iid, datetime.combine(exit_day, time(23, 59), TOR))
+                if ctx.entry_day <= b.day <= exit_day]
+        gap = max((abs(b.open / a.close - 1) for a, b in zip(bars, bars[1:])), default=0.0)
+        rep = self._best_report(iid)
+        ib = brief.instruments.get(iid)
+        trade = ClosedTrade(ctx, exit_day, exit_px, Decimal(str(ib.last_close)) if ib else exit_px,
+                            self.tax.realized[-1][1], rep.annualised_net if rep else None,
+                            rep.verdict.value if rep else None, gap)
+        pm = classify(trade, self.research.calendar)
+        if pm is not None:
+            self.postmortems.append(pm)
+            self._say(exit_day, "PostMortem", pm.cause, {"instrument": iid, "pnl": str(round_money(pm.pnl, "CAD")),
+                                                         "lesson": pm.lesson, "evidence": pm.evidence,
+                                                         "challenger": pm.proposed_challenger})
 
     # ------------------------------------------------------------------ council
     def _packet(self, iid: str, action: str, brief: ResearchBrief, equity: Decimal, drawdown: float,
