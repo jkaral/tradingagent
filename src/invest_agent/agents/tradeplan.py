@@ -48,6 +48,20 @@ class PlanRules:
     max_participation: float = 0.01  # order notional <= 1% of average daily dollar volume
     base_rate_lookback: int = 750  # sessions of history used for p_target
     single_stocks: frozenset[str] = frozenset()  # need a known earnings date to be tradable
+    # A plan whose own estimate says it loses on average is not taken. None turns the check off.
+    min_expected_r: float | None = 0.0
+    # STRUCTURE: 60-session high (or an ATR extension at highs). ATR: target = entry + target_atr * ATR.
+    target_mode: str = "STRUCTURE"
+    target_atr: float = 3.0
+    # Learned calibration: ((lo, hi, calibrated_p), ...) mapping the base-rate p_target to the hit
+    # rate actually observed. Empty = use base rates as they are. Built by paper.learning.Calibrator.
+    calibration: tuple[tuple[float, float, float], ...] = ()
+
+    def calibrated(self, p: float) -> float:
+        for lo, hi, c in self.calibration:
+            if lo <= p < hi:
+                return c
+        return p
 
 
 @dataclass
@@ -154,7 +168,9 @@ def build_plan(iid: str, bars: list[Bar], entry: Decimal, equity: Decimal, cash_
     low20 = min(_lo(b) for b in bars[-rules.stop_lookback:])
     stop = min(e - rules.min_stop_atr * atr, low20 - rules.stop_buffer_atr * atr)
     hi60 = max(_hi(b) for b in bars[-rules.target_lookback:])
-    if hi60 >= e + atr:
+    if rules.target_mode == "ATR":
+        target, kind = e + rules.target_atr * atr, "ATR"
+    elif hi60 >= e + atr:
         target, kind = hi60, "STRUCTURE"
     else:
         target, kind = e + rules.extension_target_atr * atr, "EXTENSION"
@@ -165,6 +181,9 @@ def build_plan(iid: str, bars: list[Bar], entry: Decimal, equity: Decimal, cash_
     qty = int(min(budget // per_share_loss if per_share_loss > 0 else 0, float(cash_cap) // e if e > 0 else 0))
     pt, ps, pto, tr, n = base_rates(bars, atrs, rps / atr, (target - e) / atr, rules.max_hold_sessions,
                                     rules.base_rate_lookback)
+    if rules.calibration:  # learned correction: what fell short of target counts as a stop (conservative)
+        pc = rules.calibrated(pt)
+        ps, pt = min(1.0, ps + max(pt - pc, 0.0)), pc
     exp_r = pt * rr - ps + pto * tr
     vols = [b.volume * b.close for b in bars[-20:] if b.volume is not None]
     adv = sum(vols) / len(vols) if vols else 0.0
@@ -187,6 +206,8 @@ def gate(plan: TradePlan | None, rules: PlanRules, calendar: EventCalendar, as_o
         r.append("INCOMPLETE_PLAN")
     if plan.reward_risk < rules.min_reward_risk:
         r.append(f"REWARD_RISK_BELOW_MIN: {plan.reward_risk:.2f} < {rules.min_reward_risk}")
+    if rules.min_expected_r is not None and plan.expected_r <= rules.min_expected_r:
+        r.append(f"NEGATIVE_EXPECTANCY: plan's own estimate {plan.expected_r:+.2f}R <= {rules.min_expected_r:+.2f}R")
     if plan.dollar_risk > float(equity * rules.max_risk_fraction) + 1e-9:
         r.append(f"RISK_ABOVE_MAX: {plan.dollar_risk:.2f} > {float(equity * rules.max_risk_fraction):.2f}")
     d0, d1 = date.fromisoformat(plan.decided_on), date.fromisoformat(plan.planned_exit_by)
@@ -316,13 +337,29 @@ class Planner:
     """Builds and gates plans at decision time. Reads the price book only through ``bars_as_of(as_of)``,
     so it sits under the same decision-clock guard as research and the strategy builder."""
 
-    def __init__(self, prices, calendar: EventCalendar, rules: PlanRules, cost_per_side: float):
+    def __init__(self, prices, calendar: EventCalendar, rules: PlanRules, cost_per_side: float,
+                 extra_cost: dict[str, float] | None = None,
+                 calibration_history: list[tuple[date, tuple]] | None = None):
         self.prices, self.calendar, self.rules, self.cost = prices, calendar, rules, cost_per_side
+        self.extra_cost = extra_cost or {}  # e.g. FX conversion fee per side, so dollar risk includes it
+        # Point-in-time learning: (learned_on, table). A decision uses only a table learned BEFORE it.
+        self.calibration_history = sorted(calibration_history or [], key=lambda x: x[0])
+
+    def rules_for(self, decided_on: date) -> PlanRules:
+        table = None
+        for learned_on, t in self.calibration_history:
+            if learned_on < decided_on:
+                table = t
+        if table is None:
+            return self.rules
+        from dataclasses import replace
+        return replace(self.rules, calibration=tuple(tuple(x) for x in table))
 
     def plan(self, as_of: datetime, iid: str, entry: Decimal, equity: Decimal, cash_cap: Decimal,
              decided_on: date) -> tuple[TradePlan | None, list[str]]:
         from .signals import bars_as_of
 
-        p = build_plan(iid, bars_as_of(self.prices, iid, as_of), entry, equity, cash_cap, self.cost, self.rules,
-                       decided_on)
-        return p, gate(p, self.rules, self.calendar, as_of, equity)
+        rules = self.rules_for(decided_on)
+        p = build_plan(iid, bars_as_of(self.prices, iid, as_of), entry, equity, cash_cap,
+                       self.cost + self.extra_cost.get(iid, 0.0), rules, decided_on)
+        return p, gate(p, rules, self.calendar, as_of, equity)

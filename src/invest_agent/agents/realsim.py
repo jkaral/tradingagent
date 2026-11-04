@@ -24,10 +24,11 @@ Paper only. Results on a few months of real data are not evidence of future prof
 from __future__ import annotations
 
 import contextvars
+import dataclasses
 import hashlib
 import json
 import random
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal
 from pathlib import Path
@@ -178,18 +179,50 @@ def to_observations(bars: Bars, fx: dict[date, Decimal], *, cutoff: date) -> lis
     return out
 
 
-def load_world(raw_dir: Path, symbols: list[str], *, cutoff: date, benchmark: str = "VFV.TO") -> tuple[World, list[date]]:
+@dataclass
+class RealWorld(World):
+    dividends: dict = field(default_factory=dict)  # instrument -> ex-date -> CAD per share
+    currencies: dict = field(default_factory=dict)  # instrument -> listing currency
+    fx: dict = field(default_factory=dict)  # date -> USD/CAD (Bank of Canada)
+
+
+def read_yahoo_dividends(path: Path) -> dict[date, float]:
+    r = json.loads(path.read_text(encoding="utf-8"))["chart"]["result"][0]
+    out = {}
+    for v in (r.get("events") or {}).get("dividends", {}).values():
+        amt = v.get("amount")
+        if isinstance(amt, (int, float)) and amt > 0:
+            out[datetime.fromtimestamp(int(v["date"]), TOR).date()] = float(amt)
+    return out
+
+
+def load_world(raw_dir: Path, symbols: list[str], *, cutoff: date, benchmark: str = "VFV.TO") -> tuple[RealWorld, list[date]]:
+    """Benchmark = total return (dividends reinvested on the ex-date) of ``benchmark``, in CAD."""
     fx = read_boc_fx(raw_dir / "FXUSDCAD.json")
     obs, days = [], set()
-    bench = {}
+    bench, divs, ccy = {}, {}, {}
     for s in symbols:
         b = read_yahoo(raw_dir / f"{s}.json")
         o = to_observations(b, fx, cutoff=cutoff)
         obs += o
+        ccy[s] = b.currency
         days |= {d for d in b.days if d <= cutoff}
+        dv = {}
+        for d, amt in read_yahoo_dividends(raw_dir / f"{s}.json").items():
+            if d > cutoff:
+                continue
+            rate = Decimal(1) if b.currency == "CAD" else _rate_on_or_before(fx, d)
+            if rate is not None:
+                dv[d] = _q(Decimal(str(amt)) * rate)
+        divs[s] = dv
         if s == benchmark:
-            bench = {x.observed_at.astimezone(TOR).date(): x.close for x in o}
-    return World(GuardedPriceBook(obs), EventCalendar([]), list(symbols), bench), sorted(days)
+            idx, prev = None, None
+            for x in o:
+                d = x.observed_at.astimezone(TOR).date()
+                idx = x.close if idx is None else idx * (x.close + dv.get(d, Decimal(0))) / prev
+                prev = x.close
+                bench[d] = idx
+    return RealWorld(GuardedPriceBook(obs), EventCalendar([]), list(symbols), bench, divs, ccy, fx), sorted(days)
 
 
 def snapshot_hash(world: World, cutoff: date) -> str:
@@ -225,25 +258,37 @@ def single_stocks(raw_dir: Path, symbols: list[str]) -> frozenset[str]:
 
 def run(world: World, days: list[date], *, capital: Decimal, profile: dict | None = None,
         params: dict | None = None, council: bool = True, open_gate: bool = False,
-        plan_rules: PlanRules | None = None) -> SimResult:
-    """``days`` are real sessions; the last one only serves as the 'next session' for the one before it."""
+        plan_rules: PlanRules | None = None, rules: list[str] | None = None,
+        fx_fee_bps: Decimal | None = None, credit_dividends: bool = True,
+        calibration_history: list | None = None) -> SimResult:
+    """``days`` are real sessions; the last one only serves as the 'next session' for the one before it.
+    ``fx_fee_bps``: conversion fee per side on USD-listed instruments (CAD account). Default is the
+    CostModel ASSUMPTION (150 bps); 0 means a USD cash balance is held. Dividends are credited when the
+    world has them (RealWorld)."""
+    from .signals import STRATEGIES
+
     p = CHAMPION_PARAMS | (params or {})
     prof = profile or {}
     cal = EventCalendar(world.calendar.events, earnings_window_days=int(p["research.earnings_window_days"]))
-    costs = CostModel(fx_cost_bps=Decimal("0"))  # orchestrator does not charge FX: see report caveats
+    costs = CostModel(fx_cost_bps=Decimal("0"))  # FX is charged below as a per-instrument fee, not in the edge test
+    fx_bps = CostModel().fx_cost_bps if fx_fee_bps is None else fx_fee_bps
+    ccy = getattr(world, "currencies", {})
+    fee_rate = {i: fx_bps / Decimal(10000) for i, c in ccy.items() if c != "CAD"}
+    strat = {k: STRATEGIES[k] for k in rules} if rules else None
     limits = RiskLimits(account_type=AccountType.NON_REGISTERED, daily_loss_limit=prof.get("daily_loss_limit"),
                         daily_loss_fraction=prof.get("daily_loss_fraction"),
                         monthly_loss_fraction=prof.get("monthly_loss_fraction"),
                         max_position_fraction=Decimal(str(p["risk.max_position_fraction"])))
     research = DataResearchAgent(world.prices, cal, world.ids, max_stale_hours=float(p["research.max_stale_hours"]))
     builder = (OpenGateBuilder if open_gate else StrategyBuilderAgent)(world.prices, cal, world.ids, costs,
-                                                                         edge_cfg=EdgeConfig())
+                                                                         rules=strat, edge_cfg=EdgeConfig())
     research.brief = _guard(research.brief)
     builder.signals = _guard(builder.signals)
     planner = None
     if plan_rules is not None:
         planner = Planner(world.prices, cal, plan_rules, float((costs.assumed_half_spread_bps + costs.slippage_bps)
-                                                                / Decimal(10000)))
+                                                                / Decimal(10000)), {k: float(v) for k, v in fee_rate.items()},
+                          calibration_history)
         planner.plan = _guard(planner.plan)
     orch = Orchestrator(
         research, builder, RiskComplianceAgent(limits),
@@ -254,7 +299,8 @@ def run(world: World, days: list[date], *, capital: Decimal, profile: dict | Non
                                    floor_rate=Decimal("0.25"))),
         world.prices, costs, capital,
         council=Council(chair=NeutralChair(approve_margin=float(p["council.approve_margin"]))) if council else None,
-        planner=planner)
+        planner=planner, dividends=getattr(world, "dividends", None) if credit_dividends else None,
+        fee_rate=fee_rate)
     return orch.run(days, verbose_days=len(days))  # log every day, so the replay shows every decision
 
 
@@ -296,7 +342,7 @@ def _future_variant(world: World, cut: date, mode: str, seed: int) -> World:
                                                    "available_at": (cl + timedelta(hours=2)).astimezone(UTC),
                                                    "open": px, "close": px, "high": px, "low": px,
                                                    "quality_flags": ("FABRICATED_FUTURE",)}))
-    return World(GuardedPriceBook(obs), world.calendar, world.ids, world.benchmark)
+    return dataclasses.replace(world, prices=GuardedPriceBook(obs))
 
 
 def _decisions_up_to(r: SimResult, cut: date) -> list[str]:
