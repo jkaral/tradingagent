@@ -23,6 +23,32 @@ production host, and the internal book is a simulation.
   check fails, the sandbox mirror stops and the report says so at the top.
 * **Report:** `var/paper/reports/<date>.md` (and `latest.md`); the full record is in `var/paper/journal/<date>.json`.
 
+## Running in the cloud (GitHub Actions; the laptop can be off)
+
+`.github/workflows/paper-daily.yml` runs the daily cycle at 23:50 UTC Monday–Friday (18:50 Toronto in
+winter, 19:50 in summer). It installs the project, runs the tests (no orders if they fail), restores the
+learning history and journal from the `paper-state` branch, runs `invest-agent-paper run`, and commits the
+new state back to `paper-state`. Reports are at `paper-state` → `reports/latest.md` on GitHub; each day's
+data snapshot is kept as a 30-day download on the run's page.
+
+| Setting (repository Settings → Secrets and variables → Actions) | Purpose |
+|---|---|
+| Secret `IA_ALPACA_PAPER_KEY_ID` | Alpaca **paper** key ID |
+| Secret `IA_ALPACA_PAPER_SECRET_KEY` | Alpaca **paper** secret key |
+| Variable `PAPER_KILL` = `1` | Kill switch: decisions and learning continue, no Alpaca orders |
+
+Without the secrets the run still decides and learns, and the report says `NO_KEYS`. Run it by hand from
+the Actions tab → paper-daily → Run workflow (choose `alpaca-check` for a read-only account check).
+
+### Alpaca paper mirror (autonomous)
+
+Alpaca's paper API accepts orders with no confirmation step, so the `lab` book's US orders (SPY, QQQ,
+AAPL, MSFT) are placed automatically every evening as DAY limit orders for the next session. The mirror
+reconciles the previous orders first, places only the difference from the model's target positions, and
+never places the same order twice. Paper fills are Alpaca's simulation against real quotes (no market
+impact, slippage or queue position), which gives an independent check of the model's fill assumptions.
+The live host `api.alpaca.markets` is refused in code. TSX instruments stay on the internal simulator.
+
 ## Commands (Windows, from the repository folder)
 
 ```

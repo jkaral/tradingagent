@@ -40,7 +40,8 @@ https://claude.ai/artifact/DHZJzsd6irruHzeLQps3zk)
 |---|---|---|
 | 1 | Connect Webull Canada through the Claude connector, and find out whether it reaches a paper account (the OpenAPI sandbox is not available: Webull Canada issues no API keys) | You (steps below) |
 | 1b | `fills record` + read-back, so confirmed Webull fills feed the execution-gap learning | Your answer to step 1 |
-| 2 | Daily schedule | You running the printed `schtasks` command, or a decision to use the cloud (F13) |
+| 2 | Daily schedule: built as GitHub Actions (`paper-daily`, weekdays 23:50 UTC); first real cloud run still to confirm | Alpaca keys as GitHub secrets (step 0) |
+| 2b | Alpaca paper mirror (autonomous broker fills for SPY, QQQ, AAPL, MSFT) | Built; needs the keys |
 | 3 | Months of paper results (challengers need >= 120 days and 30 trades; calibration and meta-labels need 100–200 plans) | Time |
 | 4 | Protective stop orders at the broker (OCO or bracket), not only simulated stops | Sandbox access to verify Webull's combo-order behaviour; required before real money |
 | 5 | Real earnings calendar (single stocks are blocked until then) | Data source decision (F11) |
@@ -49,6 +50,15 @@ https://claude.ai/artifact/DHZJzsd6irruHzeLQps3zk)
 | 8 | Dividends in the tax reserve (it covers trading gains only) | Small change; tax treatment to confirm with your accountant |
 
 ## What you need to do
+
+0. **Cloud paper trading (laptop can be off)**, about 10 minutes:
+   1. Sign up for a free paper-only account at https://alpaca.markets (email only, no funding).
+   2. In the **Paper** dashboard, generate API keys.
+   3. On GitHub: `jkaral/tradingagent` → Settings → Secrets and variables → Actions → **New repository
+      secret**: `IA_ALPACA_PAPER_KEY_ID` and `IA_ALPACA_PAPER_SECRET_KEY`. Paste them there only, never in chat.
+   4. Actions tab → **paper-daily** → Run workflow → `alpaca-check`. It should print the paper account status.
+   From then on it runs by itself every weekday evening. Read results on the `paper-state` branch →
+   `reports/latest.md`. To stop orders, add the variable `PAPER_KILL` = `1`.
 
 1. **Connect Webull through the Claude connector** (rules and details: `docs/webull_claude_connector.md`):
    1. In Claude, open Settings → Connectors → Webull, and sign in. Set **every account to Non-Trading** for now.
@@ -83,7 +93,7 @@ https://claude.ai/artifact/DHZJzsd6irruHzeLQps3zk)
 | F10 | Paper capital $5,000 vs your real $100 | Paper at the amount you will really trade; at $100 the 1% risk rule ($1) blocks almost every trade | It is your money plan |
 | F11 | Earnings-calendar source | A free issuer-IR or exchange calendar first; paid only if it pays for itself | Licensing and cost |
 | F12 | Data licence: Yahoo's endpoint is unofficial | Fine for personal paper use; a licensed EOD feed before real money | Cost and terms |
-| F13 | Run on the laptop (Task Scheduler) or in the cloud | Laptop for now; a small VM once the mirror runs every day | Needs secrets in the cloud and persistent storage |
+| F13 | Where it runs | Decided 2026-11-04: GitHub Actions (cloud). Watch the monthly Actions minutes on a private repo (about 5–20 min per run) | Done |
 | F14 | LLM council members (Haiku at the $5,000 milestone) | Only after the deterministic council is redesigned (F1) | Budget, and the hallucination filter is untested with a real model |
 | F15 | The $100 daily limit is 2% of $5,000 | Fine for paper; revisit for live | Risk preference |
 
