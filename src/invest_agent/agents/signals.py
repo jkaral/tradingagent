@@ -31,6 +31,9 @@ class Bar:
     open: float
     close: float
     available_at: datetime
+    high: float | None = None
+    low: float | None = None
+    volume: float | None = None
 
 
 def bars_as_of(prices: PriceBook, instrument_id: str, as_of: datetime) -> list[Bar]:
@@ -39,7 +42,9 @@ def bars_as_of(prices: PriceBook, instrument_id: str, as_of: datetime) -> list[B
     for o in prices.history(instrument_id, as_of):
         if o.open is None:
             continue
-        out.append(Bar(o.observed_at.astimezone(TOR).date(), float(o.open), float(o.close), o.available_at))
+        out.append(Bar(o.observed_at.astimezone(TOR).date(), float(o.open), float(o.close), o.available_at,
+                       None if o.high is None else float(o.high), None if o.low is None else float(o.low),
+                       None if o.volume is None else float(o.volume)))
     return out
 
 

@@ -33,6 +33,7 @@ from .edge import EdgeConfig, EdgeReport, Verdict, evaluate
 from .postmortem import ClosedTrade, PostMortem, TradeContext, classify
 from .reflection import ReflectionLog
 from .signals import STRATEGIES, TOR, EventCalendar, Rule, bars_as_of, run_rule
+from .tradeplan import OpenPlan, PlanOutcome, PlanRules, Planner, TradePlan, exit_check, realized_r
 
 # ---------------------------------------------------------------------------
 # Messages
@@ -204,6 +205,7 @@ class RiskLimits:
         return min(limits) if limits else None
     drawdown_pause: Decimal = Decimal("0.25")
     min_price: Decimal = Decimal("1.00")  # no penny stocks
+    plan_rules: PlanRules | None = None  # trade plan + reward-to-risk hard gate (None = off)
 
 
 class RiskComplianceAgent:
@@ -220,8 +222,8 @@ class RiskComplianceAgent:
                 reasons.append("ACTIVE_STRATEGY_REQUIRES_NON_REGISTERED_ACCOUNT (TFSA business-income risk)")
             if self.kill_switch:
                 reasons.append("KILL_SWITCH")
-            if paused:
-                reasons.append(f"PAUSED:{paused}")
+            if paused and s.exposure > 0:
+                reasons.append(f"PAUSED:{paused}")  # a loss-limit pause stops NEW entries; exits stay allowed
             if s.exposure > 0 and s.instrument_id in brief.caution:
                 reasons += [f"NEW_ENTRY_BLOCKED:{c}" for c in brief.caution[s.instrument_id]]
             ib = brief.instruments.get(s.instrument_id)
@@ -352,12 +354,19 @@ class SimResult:
     reflection: list[str] = field(default_factory=list)
     cannot_afford: int = 0
     postmortems: list[PostMortem] = field(default_factory=list)
+    plan_outcomes: list[PlanOutcome] = field(default_factory=list)
+    plan_rejections: dict[str, int] = field(default_factory=dict)
+    paused_days: dict[str, int] = field(default_factory=dict)
+    dividends: Decimal = Decimal(0)
+    fees: Decimal = Decimal(0)
 
 
 class Orchestrator:
     def __init__(self, research: DataResearchAgent, builder: StrategyBuilderAgent, risk: RiskComplianceAgent,
                  pm: PortfolioManagerAgent, tax: TaxManagerAgent, prices: PriceBook, costs: CostModel,
-                 cash: Decimal, council: Council | None = None, reflection: ReflectionLog | None = None):
+                 cash: Decimal, council: Council | None = None, reflection: ReflectionLog | None = None,
+                 planner: Planner | None = None, dividends: dict[str, dict[date, Decimal]] | None = None,
+                 fee_rate: dict[str, Decimal] | None = None):
         self.research, self.builder, self.risk, self.pm, self.tax = research, builder, risk, pm, tax
         self.council, self.reflection = council, reflection or ReflectionLog()
         self._entry_args: dict[str, list[str]] = {}
@@ -367,6 +376,16 @@ class Orchestrator:
         self.prices, self.costs = prices, costs
         self.cash, self.holdings = cash, {}
         self.log: list[dict] = []
+        self.planner = planner
+        self.dividends = dividends or {}  # instrument -> ex-date -> cash per share (CAD)
+        self.fee_rate = fee_rate or {}  # instrument -> fee as a fraction of notional per side (e.g. FX conversion)
+        self.dividends_received = ZERO
+        self.fees_paid = ZERO
+        self._pending_plans: dict[str, TradePlan] = {}
+        self._open_plans: dict[str, OpenPlan] = {}
+        self.plan_outcomes: list[PlanOutcome] = []
+        self.plan_rejections: dict[str, int] = {}
+        self.paused_days: dict[str, int] = {}
 
     def _say(self, day: date, agent: str, kind: str, body) -> None:
         self.log.append({"day": str(day), "agent": agent, "message": kind,
@@ -399,6 +418,10 @@ class Orchestrator:
             investable = max(equity - self.tax.reserve, ZERO)
             orders, pm_notes = self.pm.plan(allowed, brief, self.holdings, investable)
             cannot_afford += sum(1 for n in pm_notes if "cannot buy one share" in n)
+            if paused:
+                self.paused_days[paused] = self.paused_days.get(paused, 0) + 1
+            if self.planner is not None:
+                orders = self._plan_step(orders, as_of, d, equity, max(self.cash - self.tax.reserve, ZERO))
             council_decisions: list[CouncilDecision] = []
             if self.council is not None:
                 drawdown = float((peak - equity) / peak) if peak > 0 else 0.0
@@ -423,7 +446,15 @@ class Orchestrator:
                         "size_fraction": round(cd.size_fraction, 2), "bull": cd.bull_score, "bear": cd.bear_score,
                         "rationale": cd.rationale, "discarded": cd.discarded,
                         "arguments": [f"{a.member}/{a.stance}: {a.claim}" for a in cd.arguments]})
-                self._say(d, "RiskCompliance", "PreTradeCheck", {"approved": len(ok), "notes": risk_notes})
+                self._say(d, "RiskCompliance", "PreTradeCheck", {"approved": len(ok), "notes": risk_notes,
+                                                                  "orders": [asdict(x) for x in ok]})
+            # Cash dividends: holders before the ex-date open receive them (a sale at that open still does).
+            for iid, q in sorted(self.holdings.items()):
+                amt = self.dividends.get(iid, {}).get(nxt)
+                if amt and q > 0:
+                    self.cash += q * amt
+                    self.dividends_received += q * amt
+                    self._say(nxt, "Execution", "Dividend", f"{iid}: {q} x {amt} = {round_money(q * amt, 'CAD')} CAD")
             # Paper fills at next open; a limit order fills only if the open (with adverse costs) is inside it.
             for o in ok:
                 bar = next((b for b in bars_as_of(self.prices, o.instrument_id,
@@ -431,18 +462,29 @@ class Orchestrator:
                 if bar is None:
                     continue
                 opn = Decimal(str(bar.open))
+                pplan = self._pending_plans.get(o.instrument_id) if o.side is Side.BUY else None
+                if pplan is not None and float(opn) <= pplan.stop:
+                    self._say(nxt, "Execution", "Unfilled",
+                              f"BUY {o.instrument_id}: open {opn} at or below plan stop {pplan.stop:.2f}")
+                    continue
                 px = (opn * (1 + adverse) if o.side is Side.BUY else opn * (1 - adverse)).quantize(Decimal("0.0001"))
                 if (o.side is Side.BUY and px > o.limit_price) or (o.side is Side.SELL and px < o.limit_price):
                     self._say(nxt, "Execution", "Unfilled", f"{o.side} {o.instrument_id} open {opn} vs limit {o.limit_price}")
                     continue
                 was_flat = self.holdings.get(o.instrument_id, ZERO) == ZERO
+                fee = (o.quantity * px * self.fee_rate.get(o.instrument_id, ZERO)).quantize(Decimal("0.0001"))
+                self.fees_paid += fee
                 if o.side is Side.BUY:
-                    self.cash -= o.quantity * px
+                    self.cash -= o.quantity * px + fee
                     self.holdings[o.instrument_id] = self.holdings.get(o.instrument_id, ZERO) + o.quantity
                 else:
-                    self.cash += o.quantity * px
+                    self.cash += o.quantity * px - fee
                     self.holdings[o.instrument_id] -= o.quantity
-                self.tax.on_fill(nxt, o.instrument_id, o.side, o.quantity, px, ZERO)
+                self.tax.on_fill(nxt, o.instrument_id, o.side, o.quantity, px, fee)
+                if pplan is not None and was_flat:
+                    self._open_plans[o.instrument_id] = OpenPlan(pplan, nxt, float(px), int(o.quantity))
+                closes_plan = (o.side is Side.SELL and self.holdings[o.instrument_id] == ZERO
+                               and o.instrument_id in self._open_plans)
                 if o.side is Side.BUY and was_flat:
                     self.reflection.on_open(o.instrument_id, nxt, self._entry_args.get(o.instrument_id, []))
                     rep = self._best_report(o.instrument_id)
@@ -457,6 +499,11 @@ class Orchestrator:
                     self._post_mortem(o.instrument_id, nxt, px, brief)
                 trades += 1
                 self._say(nxt, "Execution", "PaperFill", f"{o.side} {o.quantity} {o.instrument_id} @ {px}")
+                if closes_plan:  # logged after the fill, so the log reads in the order things happened
+                    self._close_plan(o.instrument_id, nxt, float(px), "RULE_EXIT")
+            self._pending_plans.clear()
+            if self.planner is not None:
+                trades += self._plan_exits(nxt, adverse, brief)
             # Daily loss limit and drawdown pause (risk agent's account-level controls)
             if prev_equity is not None:
                 lim = self.risk.limits.effective_daily_loss_limit(prev_equity)
@@ -487,11 +534,17 @@ class Orchestrator:
                 t = self.tax.month_end(d)
                 tax_log.append(t)
                 self._say(d, "TaxManager", "MonthlySetAside", t)
+        for iid in list(self._open_plans):  # still open at the end: marked at the last close, not a result
+            last = self.prices.latest(iid, datetime.combine(days[-1], time(23, 59), TOR))
+            self._close_plan(iid, days[-1], float(last.close) if last else self._open_plans[iid].fill_price,
+                             "OPEN_AT_END")
         final = curve[-1][1] if curve else self.cash
         realized = sum((p for _, p in self.tax.realized), ZERO)
         return SimResult(start_cash, final, trades, realized, self.tax.reserve, blocked,
                          list(self.builder.reports.values()), tax_log, self.log, curve, verdicts, discarded,
-                         self.reflection.suggestions(), cannot_afford, list(self.postmortems))
+                         self.reflection.suggestions(), cannot_afford, list(self.postmortems),
+                         list(self.plan_outcomes), dict(self.plan_rejections), dict(self.paused_days),
+                         self.dividends_received, self.fees_paid)
 
     def _best_report(self, iid: str) -> EdgeReport | None:
         reps = [r for (_, i), r in self.builder.reports.items() if i == iid]
@@ -535,6 +588,11 @@ class Orchestrator:
                       "edge.confirmation_mean": round(best.confirmation_mean, 8),
                       "edge.net_minus_buyhold": round(best.annualised_net - best.buy_and_hold_annualised, 6),
                       "edge.expected_gain_per_trade_cad": round(float(notional) * best.annualised_net / round_trips, 4)}
+        plan = self._pending_plans.get(iid) if action == "BUY" else None
+        if plan is not None:  # the council sees the trade plan and its historical base rates
+            facts |= {"plan.reward_risk": round(plan.reward_risk, 6), "plan.expected_r": round(plan.expected_r, 6),
+                      "plan.p_target": round(plan.p_target, 6), "plan.p_stop": round(plan.p_stop, 6),
+                      "plan.risk_fraction": round(plan.risk_fraction, 6)}
         facts |= {"pm.position_fraction": round(float(notional / equity), 6) if equity else 0.0,
                   "pm.round_trip_cost_cad": round(float(notional * 2 * adverse), 4)}
         return EvidencePacket(iid, action, facts)
@@ -569,3 +627,74 @@ class Orchestrator:
                 out.append(OrderIntent(iid, Side.SELL, q, (px * (1 - self.pm.tol)).quantize(Decimal("0.01")),
                                        "council de-risk: " + cd.rationale))
         return out, decisions
+
+    # ------------------------------------------------------------------ trade plans
+    def _plan_step(self, orders: list[OrderIntent], as_of: datetime, day: date, equity: Decimal,
+                   cash_cap: Decimal) -> list[OrderIntent]:
+        """Every new entry needs a complete plan that passes the owner's gate; the plan sets the size.
+        No top-ups: an instrument already held is not bought again."""
+        out = []
+        for o in orders:
+            if o.side is not Side.BUY:
+                out.append(o)
+                continue
+            if self.holdings.get(o.instrument_id, ZERO) > 0:
+                continue
+            plan, reasons = self.planner.plan(as_of, o.instrument_id, o.limit_price, equity, cash_cap, day)
+            if reasons:
+                for r in reasons:
+                    k = r.split(":")[0]
+                    self.plan_rejections[k] = self.plan_rejections.get(k, 0) + 1
+                self._say(day, "RiskCompliance", "PlanRejected", {"instrument": o.instrument_id, "reasons": reasons,
+                                                                  "plan": plan.as_dict() if plan else None})
+                continue
+            q = min(int(o.quantity), plan.quantity)
+            if q < plan.quantity:
+                per = plan.dollar_risk / plan.quantity
+                plan = type(plan)(**{**plan.__dict__, "quantity": q, "dollar_risk": per * q,
+                                     "risk_fraction": per * q / float(equity)})
+            self._pending_plans[o.instrument_id] = plan
+            self._say(day, "PortfolioManager", "TradePlan", plan.as_dict())
+            out.append(OrderIntent(o.instrument_id, o.side, Decimal(q), o.limit_price, o.reason + "; sized by plan risk"))
+        return out
+
+    def _close_plan(self, iid: str, day: date, exit_px: float, reason: str, beyond: bool = False) -> None:
+        op = self._open_plans.pop(iid)
+        r = realized_r(op, exit_px)
+        self.plan_outcomes.append(PlanOutcome(iid, str(op.entry_day), str(day), reason, op.fill_price, exit_px,
+                                              op.quantity, op.plan.reward_risk, r, op.plan.p_target,
+                                              reason == "TARGET", beyond, op.plan.as_dict()))
+        self._say(day, "Execution", "PlanExit", {"instrument": iid, "reason": reason, "fill": round(op.fill_price, 4),
+                                                 "exit": round(exit_px, 4), "realized_r": round(r, 3),
+                                                 "planned_rr": round(op.plan.reward_risk, 3), "beyond_plan": beyond})
+
+    def _plan_exits(self, day: date, adverse: Decimal, brief: ResearchBrief) -> int:
+        """Stop / target / time stop against the session's bar (execution simulator, not a decision)."""
+        n = 0
+        for iid in sorted(self._open_plans):
+            op = self._open_plans[iid]
+            bar = next((b for b in bars_as_of(self.prices, iid, datetime.combine(day, time(23, 59), TOR))
+                        if b.day == day), None)
+            if bar is None:
+                continue
+            op.sessions += 1
+            ex = exit_check(op, bar, float(adverse), self.planner.rules.max_hold_sessions)
+            if ex is None:
+                continue
+            reason, px, beyond = ex
+            q = self.holdings.get(iid, ZERO)
+            if q <= 0:
+                self._open_plans.pop(iid)
+                continue
+            dpx = Decimal(str(px)).quantize(Decimal("0.0001"))
+            fee = (q * dpx * self.fee_rate.get(iid, ZERO)).quantize(Decimal("0.0001"))
+            self.fees_paid += fee
+            self.cash += q * dpx - fee
+            self.holdings[iid] = ZERO
+            self.tax.on_fill(day, iid, Side.SELL, q, dpx, fee)
+            self.reflection.on_close(iid, day, self.tax.realized[-1][1])
+            self._council_sized.discard(iid)
+            self._post_mortem(iid, day, dpx, brief)
+            self._close_plan(iid, day, px, reason, beyond)
+            n += 1
+        return n

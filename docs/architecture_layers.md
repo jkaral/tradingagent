@@ -34,7 +34,7 @@ This maps your proposed structure onto the code. "Defer" means it wouldn't pay f
 | Component | Status | Notes |
 |---|---|---|
 | Hard constraints | **Exists** | Non-registered only for active strategies, long-only cash, whole shares, position cap, orders per day, wash-trade guard, min price |
-| Circuit breakers | **Exists** | Daily loss limit (**you still need to set it**), drawdown pause, data-staleness and event blackouts |
+| Circuit breakers | **Exists** | Daily loss limit (smaller of $100 or 10% of start-of-day equity) and 10% monthly limit, both set 2026-10-30; drawdown pause, data-staleness and event blackouts. A pause stops new entries only; exits stay allowed |
 | Kill switch | **Exists** | Blocks new submissions immediately; outstanding orders stay live until a cancel is confirmed |
 | Hallucination filter | **Exists** | Council arguments must cite real evidence ids with matching values; LLM output must pass a strict schema and forbidden-key check, or it's dropped |
 | Alignment boundary | **Exists** | No LLM or council member can create a buy, enlarge an order, approve itself, or see broker keys (enforced by tests) |
@@ -61,7 +61,7 @@ Fine-tuning a model only makes sense with thousands of labelled, out-of-sample d
 exists yet.
 
 ## Priorities that matter more than more layers
-1. Written broker permission, and your province, daily loss limit and capital decision.
+1. Written broker permission. (Province, loss limits and the account are set; see `config/owner-profile.toml`.)
 2. Real point-in-time data and real event dates (issuer IR pages, federalreserve.gov) in place of synthetic data.
 3. Three to six months of shadow and paper results judged against criteria fixed in advance.
 4. Only then: LLM readers or LLM council members (a fixed budget), one at a time, each compared against the

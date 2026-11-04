@@ -1,0 +1,87 @@
+# Daily paper-trading run in the cloud. Your laptop can be off.
+# Schedule: 23:50 UTC Monday-Friday = 18:50 Toronto in winter (EST), 19:50 in summer (EDT); both are after
+# end-of-day data is ready. GitHub may start scheduled runs late; the pipeline uses the last complete session.
+# State (learning history, journal, reports, tickets) is committed to the `paper-state` branch.
+# Kill switch: repository Settings -> Secrets and variables -> Actions -> Variables -> PAPER_KILL = 1.
+name: paper-daily
+
+on:
+  schedule:
+    - cron: "50 23 * * 1-5"
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "run = full daily cycle; alpaca-check = read-only account check"
+        type: choice
+        options: [run, alpaca-check]
+        default: run
+
+permissions:
+  contents: write
+
+concurrency:
+  group: paper-daily
+  cancel-in-progress: false
+
+jobs:
+  paper:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      IA_ALPACA_PAPER_KEY_ID: ${{ secrets.IA_ALPACA_PAPER_KEY_ID }}
+      IA_ALPACA_PAPER_SECRET_KEY: ${{ secrets.IA_ALPACA_PAPER_SECRET_KEY }}
+      IA_KILL: ${{ vars.PAPER_KILL }}
+      MODE: ${{ github.event.inputs.mode || 'run' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+
+      - name: Install
+        run: pip install -e ".[dev]"
+
+      - name: Tests (no paper orders if these fail)
+        run: python -m pytest -q -p no:cacheprovider -m "not slow"
+
+      - name: Restore paper state from branch paper-state
+        run: |
+          git config user.name "invest-agent-paper"
+          git config user.email "invest-agent-paper@users.noreply.github.com"
+          if git ls-remote --exit-code --heads origin paper-state >/dev/null; then
+            git worktree add -B paper-state var/paper origin/paper-state
+          else
+            git worktree add --orphan -b paper-state var/paper
+            printf 'data/**/*.json\n!data/**/manifest.json\nalpaca-raw/\nwebull-raw/\n.lock\n' > var/paper/.gitignore
+          fi
+
+      - name: Daily paper cycle
+        if: env.MODE == 'run'
+        run: invest-agent-paper run
+
+      - name: Alpaca account check (read-only)
+        if: env.MODE == 'alpaca-check'
+        run: invest-agent-paper alpaca check
+
+      - name: Save paper state
+        if: always()
+        run: |
+          cd var/paper
+          rm -f .lock
+          git add -A
+          if git diff --cached --quiet; then echo "no state changes"; exit 0; fi
+          git commit -q -m "paper state $(date -u +%Y-%m-%dT%H:%MZ) (${MODE})"
+          git push -q origin paper-state
+
+      - name: Keep today's data snapshot for 30 days
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: paper-data-${{ github.run_id }}
+          path: var/paper/data/
+          retention-days: 30
+          if-no-files-found: ignore

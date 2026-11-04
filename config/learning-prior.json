@@ -1,0 +1,33 @@
+{
+ "source": "real-data tests 2026-11-04: 6-month walk-forward (2026-05-01..11-03) and 7 regime windows (2024-11..2026-10), detector bypassed, council off, trade-plan gate on (before the expectancy rule and FX fee). Completed plans only.",
+ "learned_on": "2026-11-03",
+ "completed_plans": 40,
+ "targets_hit": 0,
+ "buckets": [
+  {
+   "bucket": "0%-20%",
+   "n": 22,
+   "predicted": 0.125793,
+   "actual": 0.0
+  },
+  {
+   "bucket": "20%-30%",
+   "n": 5,
+   "predicted": 0.259371,
+   "actual": 0.0
+  },
+  {
+   "bucket": "30%-40%",
+   "n": 11,
+   "predicted": 0.333541,
+   "actual": 0.0
+  },
+  {
+   "bucket": "40%-50%",
+   "n": 2,
+   "predicted": 0.415869,
+   "actual": 0.0
+  }
+ ],
+ "caveat": "Small sample from one market period. Used as a prior with the same weight as new paper outcomes; it never bypasses the promotion gate."
+}

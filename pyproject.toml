@@ -11,18 +11,22 @@ requires-python = ">=3.12"
 license = { text = "Proprietary - personal use" }
 dependencies = [
     "pydantic==2.14.1",
+    "tzdata>=2024.1; sys_platform == 'win32'",  # Windows has no system time-zone database
 ]
 
 [project.optional-dependencies]
 parquet = ["pyarrow==26.0.0"]
+secrets = ["keyring==25.6.0"]  # OS keychain (Windows Credential Manager, macOS Keychain)
 dev = [
     "pytest==9.1.1",
     "hypothesis==6.170.8",
     "pyarrow==26.0.0",
+    "keyring==25.6.0",
 ]
 
 [project.scripts]
 invest-agent = "invest_agent.cli:main"
+invest-agent-paper = "invest_agent.paper.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

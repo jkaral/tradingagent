@@ -61,11 +61,14 @@ Then tell me. I'll record the reference in your owner profile (`broker_permissio
 in this order:
 1. **Read-only:** balances, positions, orders, fills; reconcile against the internal book.
 2. **Sandbox orders:** if Webull offers a test environment.
-3. **Live, smallest size,** only after you explicitly say so, with the kill switch, your $100 daily loss limit,
-   whole-share and cash-only rules active.
+3. **Live, smallest size,** only after you explicitly say so, with the kill switch, your daily loss limit
+   (the smaller of $100 or 10%), whole-share and cash-only rules active.
+
+**Update 2026-11-04:** Webull's OpenAPI has a sandbox (paper) environment, `api.sandbox.webull.com`, for
+US stocks and ETFs. Canada is not documented. The sandbox adapter and daily mirror are built; see
+`docs/paper_trading.md` for the steps that need you.
 
 ## Your settings (recorded 2026-10-30)
 In `config/owner-profile.toml`: province **ON** (5.05% lowest Ontario rate), daily loss limit **$100**,
 account type **NON_REGISTERED**, broker **WEBULL_CA**, permission **PENDING**.
-Note: on a $200–$300 account, $100 is a third to half of the account in a single day. You may want a
-percentage limit too (e.g. 5%); say the word and I'll add it.
+A 10% percentage limit was added on 2026-10-30; the smaller of $100 and 10% of start-of-day equity applies.
