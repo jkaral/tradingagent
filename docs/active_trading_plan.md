@@ -12,6 +12,7 @@ from Webull support, and several claims did not match their cited sources:
 |---|---|---|
 | Canadian accounts can connect AI assistants (MCP) | Webull Canada release, 2026-10-27: Canadians can connect accounts (Cash, Margin, TFSA, RRSP) to ChatGPT, Claude, Perplexity, Grok via MCP; rollout "by beginning of November" ([Yahoo/CNW](https://ca.finance.yahoo.com/news/webull-canada-introduces-ai-powered-130000216.html)) | **Verified** (press release) |
 | AI/MCP can execute orders | Same release: "nothing is executed until the investor reviews and confirms the details on Webull" | **Contradicted** for MCP: human confirmation required |
+| OpenAPI sandbox (paper) | developer.webull.com (read 2026-11-04): test environment `api.sandbox.webull.com`, region `us`, US stocks/ETFs; sandbox apps approved automatically; Canada not listed in the SDK README | **Verified for US**; Canada unconfirmed. Adapter built: `broker/webull.py` |
 | Client agreement permits your own bot | Release disclaimer: Webull "assumes no liability for losses or errors arising from automated, client-scripted, or agent-generated orders" | **Implied, not explicit.** Read the client agreement |
 | OpenAPI available to Webull Canada clients | Developer docs name no country ([docs](https://developer.webull.com/apis/docs/authentication/IndividualApplicationAPI/)); SnapTrade says Webull Canada exposes a developer API with "Read/Trade" via OAuth plus trade PIN ([SnapTrade](https://snaptrade.com/brokerage-integrations/webull-ca-api)) | **Plausible, unconfirmed** |
 | PDT / free-riding rules | The cited FAQ is the US entity's (SEC/FINRA rules, "Good Faith Violation") ([FAQ](https://www.webull.com/help/faq/10954-Day-Trading-Rules)) | **Not applicable as stated** to Webull Canada |
@@ -87,9 +88,12 @@ provider's secret manager, never in the repo, and give the research/LLM componen
 
 ## 6. Staged plan
 
-1. Close the Webull gate (section 1). Open a **non-registered cash** account (not the TFSA, not margin).
+1. Close the Webull gate (section 1). ~~Open a **non-registered cash** account~~ done 2026-10-30 ($100 funded).
 2. Paper-trade end-of-day rules with event risk filters, on a free scheduled job. Record results and run the
    tax-reserve report monthly.
 3. Review the paper results against criteria set in advance. Get a tax professional's view (see the PDF).
 4. Only then, with your explicit instruction: a Webull adapter (official SDK; read-only first), hard loss limits,
-   kill switch, $50 cap.
+   kill switch, the owner-profile loss limits and the trade-plan gate (2:1 minimum, 1% risk per trade).
+
+Status 2026-11-04: step 2 is built as the daily paper pipeline (`docs/paper_trading.md`). Open decisions
+are in `status-quo.md`.

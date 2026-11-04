@@ -1,8 +1,14 @@
 # invest-agent
 
-A personal, low-turnover portfolio-maintenance assistant for Canadian investors. It runs **offline** in
-**paper** or **manual-proposal** mode: it imports your account exports, reconciles them, checks them against
-*your* written investment policy, and proposes orders that **you** review and enter yourself.
+A personal trading-agent framework for a Canadian investor, run in **paper** mode. Five agents (data
+research, strategy builder, risk and compliance, portfolio manager, tax manager) and a bull/bear/chair
+council decide end-of-day; every entry needs a trade plan that passes the owner's rules. A daily pipeline
+paper-trades on real data, runs shadow variants, learns from the outcomes, and can mirror US orders into a
+**Webull sandbox** account. It also keeps the original manual-proposal tools (holdings import,
+reconciliation, policy checks, tax records).
+
+**Start here:** [docs/paper_trading.md](docs/paper_trading.md) (daily pipeline, learning, Webull sandbox)
+and [status-quo.md](status-quo.md) (what is done, what is open, what needs you).
 
 > **It does not trade through Wealthsimple.** No authorised third-party integration exists, and Wealthsimple
 > expects its platform to be used "without the use of electronic aids (such as APIs, algorithms ...)". See
@@ -61,13 +67,15 @@ run `record-fill`. Keep real exports in `private/` (git-ignored) or outside the 
 | [docs/hermes_integration.md](docs/hermes_integration.md) | Hermes Agent assessment and the safe integration point |
 | [docs/architecture_layers.md](docs/architecture_layers.md) | Your five-layer architecture mapped to the code: exists / add / defer |
 | [docs/ai_trading_landscape.md](docs/ai_trading_landscape.md) | What current AI trading-bot projects do (Oct 2026) |
+| [docs/paper_trading.md](docs/paper_trading.md) | Daily paper pipeline, how the system learns, Webull sandbox setup |
+| [status-quo.md](status-quo.md) | Handoff: done, open, and the steps that need you |
 | [docs/samples/](docs/samples/) | Sample review, backtest, tax and activity reports (hypothetical) |
 
 ## Security notes
 - No credentials are requested or stored. Never put passwords, MFA codes, your SIN or account numbers in
   config, exports or prompts.
-- Future data or model keys go in the OS keychain (`secretstore.py`). The research module cannot import
-  secrets, policy, approvals, execution or broker code (enforced by tests).
+- Keys go in the OS keychain (`secretstore.py`; `invest-agent-paper secrets set NAME`). The research module
+  cannot import secrets, policy, approvals, execution or broker code (enforced by tests).
 - `.gitignore` excludes databases, `var/`, `reports/`, `backups/`, `private/` and typical export filenames.
 
 ## Limitations

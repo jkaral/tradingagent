@@ -18,17 +18,27 @@ Every feature is in exactly one category. **This project does not trade through 
   splits, potential superficial losses with ACB adjustment, and completeness flags (estimates only).
 - Factual activity report.
 - Hash-chained audit log, chain verification, backup and verified restore.
-- Structured, redacting JSON log formatter; keychain-only secret accessor (no secrets required today).
+- Structured, redacting JSON log formatter; keychain-only secret accessor (`secretstore.py`, via `keyring`).
+- Five-agent paper team with the bull/bear/chair council, profit detector, and the trade-plan gate
+  (stop, target, reward:risk >= 2, risk <= 1% per trade, positive expectancy, earnings and liquidity checks).
+- Real-data simulation (`agents/realsim.py`): raw daily bars, Bank of Canada FX, dividends, FX fee, a
+  decision-clock guard and truncate/scramble no-look-ahead proofs.
+- Daily paper pipeline (`invest-agent-paper`): snapshot, decisions, shadow variants, learning (calibration,
+  drift, expectancy intervals, challenger gate, meta-labeling evaluation), reports. See `docs/paper_trading.md`.
 
 ## Simulated
 - Paper broker: submission, de-duplication, lookup, partial fills, cancels, rejects, timeouts, cancel races
   and crash points (fault injection). State persists to `var/paper-broker.json` for CLI use.
+- Webull OpenAPI **sandbox** adapter and mirror (`broker/webull.py`, `paper/mirror.py`), US symbols only.
+  Signing is verified against Webull's documented example; it has not yet run against the live sandbox
+  (needs your keys). Production is refused by the code.
 - Event-driven backtest on **synthetic** data with three baselines.
 
 ## Unsupported (not built; deliberate)
 - Margin, short selling, options/derivatives, crypto, leveraged or inverse funds, intraday or news-reactive trading.
 - Automatic withdrawals, transfers, account opening, broker switching, paid subscriptions.
-- Learned or adaptive strategies, RL, sentiment trading, parameter optimisation.
+- Self-modifying strategies, RL, fine-tuning, sentiment trading, automatic parameter optimisation. (The
+  learning loop measures and recommends; changes need your approval.)
 - Filing returns, making elections, asserting final tax treatment.
 - A bundled LLM client. `research.ModelClient` is an interface only, pending your provider and budget choice.
 - Real market-data ingestion from a vendor (no vendor chosen; CSV or Parquet you supply is supported).
@@ -40,5 +50,9 @@ Every feature is in exactly one category. **This project does not trade through 
   third-party integration exists (`docs/broker_feasibility.md`). The stub raises on every call.
 - **Live mode.** It requires broker authorisation evidence, a complete non-hypothetical policy and your
   explicit activation instruction.
-- **Personalised configuration.** It requires your answers (account type, province, holdings, universe,
-  targets and limits). Until then only the hypothetical paper portfolio exists.
+- **Webull live orders.** Production is refused in code. Needs Webull's written permission for a Canadian
+  account and your explicit instruction. Webull's OpenAPI documents US markets only.
+- **Real earnings calendar.** Single stocks are blocked by the trade-plan gate until one is chosen.
+
+Owner settings (province, loss limits, account type, success criteria) live in `config/owner-profile.toml`;
+the paper pipeline's settings are in `config/paper.toml`.

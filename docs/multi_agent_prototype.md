@@ -87,4 +87,6 @@ of it, not because the agent was smarter.
 - Real data and event-calendar loaders: the calendar here is **synthetic**, and real dates must come from
   issuers and federalreserve.gov.
 - LLM readers: the interface and consensus rule exist, but the budget is $0.
-- A daily loss limit: not yet set by you. The risk agent notes it and would block any live use without it.
+- Loss limits are set in `config/owner-profile.toml` (2026-10-30): daily, the smaller of $100 or 10% of
+  start-of-day equity; monthly, 10%. The trade-plan gate (`agents/tradeplan.py`) and real-data runs
+  (`agents/realsim.py`, `docs/paper_trading.md`) were added on 2026-11-04.
