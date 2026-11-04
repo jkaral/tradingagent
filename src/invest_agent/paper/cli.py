@@ -6,6 +6,7 @@
     invest-agent-paper secrets set NAME       store a secret in the OS keychain (hidden prompt)
     invest-agent-paper secrets status         which secrets are set (never shows values)
     invest-agent-paper webull check           read-only: accounts, balance, positions; saves raw responses
+    invest-agent-paper alpaca check           read-only: Alpaca paper account status and positions
     invest-agent-paper kill on|off            stop / allow sandbox orders (decisions and learning continue)
     invest-agent-paper schedule               print the Windows Task Scheduler command (does not run it)
 """
@@ -99,6 +100,29 @@ def cmd_webull(args) -> int:
     return 0
 
 
+def cmd_alpaca(args) -> int:
+    """Read-only: account status and positions. Places no orders."""
+    from .. import secretstore
+    from ..broker.alpaca import AlpacaError, AlpacaPaper
+
+    cfg = _cfg(args)
+    try:
+        c = AlpacaPaper(secretstore.get("alpaca.paper.key_id"), secretstore.get("alpaca.paper.secret_key"),
+                        raw_dir=Path(cfg.root) / "alpaca-raw")
+        a = c.account()
+        print(f"Alpaca PAPER account: status={a.get('status')} currency={a.get('currency')} equity={a.get('equity')} "
+              f"cash={a.get('cash')} trading_blocked={a.get('trading_blocked')}")
+        print(f"positions: {c.positions() or 'none'}")
+    except secretstore.SecretMissing as e:
+        print(f"keys missing: {e}")
+        return 2
+    except AlpacaError as e:
+        print(f"Alpaca check failed: {e} (401/403 = wrong or live keys; paper keys come from the Paper dashboard)")
+        return 2
+    print("OK. The daily run will mirror the configured book's US orders into this paper account.")
+    return 0
+
+
 def cmd_kill(args) -> int:
     p = Path(_cfg(args).root) / "KILL"
     p.parent.mkdir(parents=True, exist_ok=True)
@@ -135,6 +159,9 @@ def main(argv=None) -> int:
     w = sub.add_parser("webull")
     w.add_argument("action", choices=["check"])
     w.set_defaults(fn=cmd_webull)
+    al = sub.add_parser("alpaca")
+    al.add_argument("action", choices=["check"])
+    al.set_defaults(fn=cmd_alpaca)
     k = sub.add_parser("kill")
     k.add_argument("state", choices=["on", "off"])
     k.set_defaults(fn=cmd_kill)

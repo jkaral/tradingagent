@@ -7,6 +7,14 @@ owner_profile = "config/owner-profile.toml"
 root = "var/paper"            # git-ignored: data snapshots, journal, reports, learning history
 daily_proof = true            # truncate + scramble proof on the previous session, every run
 
+[alpaca]
+# Autonomous paper orders for the US symbols (SPY, QQQ, AAPL, MSFT) via Alpaca's PAPER API; live is refused.
+# Keys: GitHub secrets IA_ALPACA_PAPER_KEY_ID / IA_ALPACA_PAPER_SECRET_KEY in the cloud, or
+# `invest-agent-paper secrets set alpaca.paper.key_id` locally. Without keys the run reports NO_KEYS and continues.
+enabled = true
+variant = "lab"               # which paper book to mirror (status-quo.md F9)
+max_order_usd = "10000"
+
 [tickets]
 # Daily order ticket for entry through the Claude-Webull connector (docs/webull_claude_connector.md).
 enabled = true

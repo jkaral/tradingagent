@@ -56,12 +56,17 @@ class PaperConfig:
     tickets_enabled: bool = True
     tickets_variant: str = "lab"
     tickets_account: str = "Webull PAPER account (only if your Claude connector shows it)"
+    # Alpaca paper mirror: autonomous orders for US symbols (keys from the keychain, or GitHub secrets in CI)
+    alpaca_enabled: bool = False
+    alpaca_variant: str = "lab"
+    alpaca_max_order_usd: Decimal = Decimal("10000")
 
 
 def load_config(path: str | Path) -> PaperConfig:
     j = tomllib.loads(Path(path).read_text(encoding="utf-8"))
     w = j.get("webull", {})
     t = j.get("tickets", {})
+    a = j.get("alpaca", {})
     return PaperConfig(
         start_date=date.fromisoformat(j["start_date"]), capital=Decimal(j["capital"]), symbols=list(j["symbols"]),
         benchmark=j.get("benchmark", "VFV.TO"), owner_profile=j.get("owner_profile", "config/owner-profile.toml"),
@@ -72,7 +77,16 @@ def load_config(path: str | Path) -> PaperConfig:
         webull_fields_confirmed=bool(w.get("fields_confirmed", False)),
         max_order_usd=Decimal(str(w.get("max_order_usd", "10000"))),
         tickets_enabled=bool(t.get("enabled", True)), tickets_variant=t.get("variant", "lab"),
-        tickets_account=t.get("account", PaperConfig.tickets_account))
+        tickets_account=t.get("account", PaperConfig.tickets_account),
+        alpaca_enabled=bool(a.get("enabled", False)), alpaca_variant=a.get("variant", "lab"),
+        alpaca_max_order_usd=Decimal(str(a.get("max_order_usd", "10000"))))
+
+
+def kill_switch_on(root: Path) -> bool:
+    """A KILL file in the state folder, or the repository variable PAPER_KILL=1 in the cloud."""
+    import os
+
+    return (root / "KILL").exists() or os.environ.get("IA_KILL", "").strip() in ("1", "true", "on")
 
 
 def _profile(cfg: PaperConfig) -> dict:
@@ -92,7 +106,7 @@ class Locked(RuntimeError):
 
 
 def run_day(cfg: PaperConfig, *, now: datetime | None = None, offline: bool = False, fetcher=fetch_snapshot,
-            broker_factory=None) -> dict:
+            broker_factory=None, alpaca_factory=None) -> dict:
     now = now or datetime.now(UTC)
     root = Path(cfg.root)
     root.mkdir(parents=True, exist_ok=True)
@@ -102,12 +116,12 @@ def run_day(cfg: PaperConfig, *, now: datetime | None = None, offline: bool = Fa
     except FileExistsError as e:
         raise Locked(f"{lock} exists: another run is in progress (delete it if a run crashed)") from e
     try:
-        return _run(cfg, root, now, offline, fetcher, broker_factory)
+        return _run(cfg, root, now, offline, fetcher, broker_factory, alpaca_factory)
     finally:
         lock.unlink(missing_ok=True)
 
 
-def _run(cfg, root, now, offline, fetcher, broker_factory) -> dict:
+def _run(cfg, root, now, offline, fetcher, broker_factory, alpaca_factory=None) -> dict:
     attention: list[str] = []
     # 1 data -----------------------------------------------------------------
     snap = latest_snapshot(root / "data") if offline else fetcher(cfg.symbols, root / "data", now=now)
@@ -196,6 +210,7 @@ def _run(cfg, root, now, offline, fetcher, broker_factory) -> dict:
             attention.append(f"PROMOTION CANDIDATE: {row['variant']} (needs your approval as a new version)")
     # 5 mirror ---------------------------------------------------------------
     summary["mirror"] = _mirror(cfg, root, cutoff, world, results, checks, attention, broker_factory)
+    summary["alpaca"] = _alpaca(cfg, root, cutoff, world, results, checks, attention, alpaca_factory)
     if cfg.tickets_enabled and cfg.tickets_variant in results:
         summary["ticket"] = write_ticket(root, cutoff, cfg, world, results[cfg.tickets_variant], checks["ok"], snap_hash)
         if not checks["ok"]:
@@ -215,7 +230,7 @@ def _orders(r, day: date) -> list[dict]:
 def _mirror(cfg, root, cutoff, world, results, checks, attention, broker_factory) -> dict:
     if not cfg.mirror_enabled:
         return {"status": "OFF", "note": "set [webull] mirror_enabled = true in config/paper.toml after `webull check`"}
-    if (root / "KILL").exists():
+    if kill_switch_on(root):
         attention.append("kill switch is on: no sandbox orders placed")
         return {"status": "KILL_SWITCH"}
     if not checks["ok"]:
@@ -261,6 +276,72 @@ def _mirror(cfg, root, cutoff, world, results, checks, attention, broker_factory
         placed.append(asdict(o) | {"result": "PLACED", "response": resp})
     out |= {"targets": mp.targets, "broker_positions": mp.broker, "placed": json.loads(json.dumps(placed, default=str)),
             "skipped": mp.skipped}
+    return out
+
+
+def _alpaca(cfg, root, cutoff, world, results, checks, attention, factory) -> dict:
+    """Autonomous paper orders for the US symbols of one variant, via Alpaca's paper API. Same design as
+    the Webull mirror: reconcile yesterday, place only the difference, deterministic ids, never twice."""
+    if not cfg.alpaca_enabled:
+        return {"status": "OFF"}
+    if kill_switch_on(root):
+        attention.append("kill switch is on: no Alpaca paper orders placed")
+        return {"status": "KILL_SWITCH"}
+    if not checks["ok"]:
+        return {"status": "STOPPED_BY_CHECKS"}
+    if cfg.alpaca_variant not in results:
+        return {"status": f"VARIANT_NOT_RUN: {cfg.alpaca_variant}"}
+    from .. import secretstore
+    from ..broker.alpaca import AlpacaError, AlpacaPaper, order_view
+
+    try:
+        client = factory(cfg, root) if factory else AlpacaPaper(
+            secretstore.get("alpaca.paper.key_id"), secretstore.get("alpaca.paper.secret_key"),
+            raw_dir=root / "alpaca-raw")
+        acct = client.account()
+    except secretstore.SecretMissing as e:
+        attention.append(f"Alpaca paper keys not set: {e}")
+        return {"status": "NO_KEYS"}
+    except AlpacaError as e:
+        attention.append(f"Alpaca paper account check failed ({e}); no orders placed")
+        return {"status": "ACCOUNT_ERROR", "error": str(e)}
+    if acct.get("trading_blocked") or acct.get("account_blocked"):
+        attention.append("Alpaca paper account is blocked; no orders placed")
+        return {"status": "ACCOUNT_BLOCKED"}
+    log = results[cfg.alpaca_variant].log
+    us = {s for s in cfg.symbols if world.currencies.get(s) == "USD"}
+    rate = rs._rate_on_or_before(world.fx, cutoff)
+    out = {"status": "OK", "variant": cfg.alpaca_variant, "usdcad": str(rate),
+           "account_status": acct.get("status"), "paper_equity_usd": acct.get("equity")}
+    prev = sorted(p for p in (root / "journal").glob("*.json") if p.stem < str(cutoff))
+    rows = []
+    if prev:
+        model_px = model_fill_prices(log, cutoff, rate)
+        for o in json.loads(prev[-1].read_text(encoding="utf-8")).get("alpaca", {}).get("placed", []):
+            v = order_view(client.order_by_client_id(o["client_order_id"]))
+            rows.append({"client_order_id": o["client_order_id"], "symbol": o["symbol"], "side": o["side"],
+                         "status": v["status"] if v else "NOT_FOUND", "filled": bool(v and v["filled_qty"] > 0),
+                         "broker_px": float(v["avg_price"]) if v and v["avg_price"] else None,
+                         "model_px": float(model_px[(o["symbol"], o["side"])]) if (o["symbol"], o["side"]) in model_px else None})
+    out["reconciled"], out["execution_gap"] = rows, L.execution_gap(rows)
+    eod = datetime.combine(cutoff, time(23, 59), rs.TOR)
+    last_close = {s: world.prices.latest(s, eod).close for s in us if world.prices.latest(s, eod)}
+    positions = {s: q for s, q in client.positions().items() if s in us}
+    mp = plan_mirror(log, cutoff, us, positions, rate, last_close, max_order_usd=cfg.alpaca_max_order_usd)
+    placed = []
+    for o in mp.orders:
+        if client.order_by_client_id(o.client_order_id):
+            placed.append(asdict(o) | {"result": "ALREADY_PLACED"})
+            continue
+        try:
+            r = client.place_limit(client_order_id=o.client_order_id, symbol=o.symbol, side=o.side,
+                                   quantity=o.quantity, limit_price=o.limit_usd)
+            placed.append(asdict(o) | {"result": "PLACED", "broker_status": r.get("status"), "broker_id": r.get("id")})
+        except AlpacaError as e:
+            attention.append(f"Alpaca rejected {o.side} {o.quantity} {o.symbol}: {e}")
+            placed.append(asdict(o) | {"result": "REJECTED", "error": str(e)})
+    out |= {"targets": mp.targets, "broker_positions": {k: str(v) for k, v in positions.items()},
+            "placed": json.loads(json.dumps(placed, default=str)), "skipped": mp.skipped}
     return out
 
 
@@ -379,5 +460,19 @@ def _report(s: dict) -> str:
         lines.append(f"- {o['result']}: {o['side']} {o['quantity']} {o['symbol']} limit {o['limit_usd']} USD ({o['reason']})")
     if m.get("execution_gap"):
         lines.append(f"- Execution vs model: {m['execution_gap']}")
+    a = s.get("alpaca", {})
+    lines += ["", "## Alpaca paper mirror (autonomous, US symbols)", "", f"- Status: {a.get('status', 'OFF')}"]
+    if a.get("paper_equity_usd"):
+        lines.append(f"- Book mirrored: `{a['variant']}` · Alpaca paper equity {a['paper_equity_usd']} USD")
+    for o in a.get("placed", []):
+        lines.append(f"- {o['result']}: {o['side']} {o['quantity']} {o['symbol']} limit {o['limit_usd']} USD ({o['reason']})")
+    for sk in a.get("skipped", []):
+        lines.append(f"- skipped: {sk}")
+    if a.get("execution_gap"):
+        lines.append(f"- Fills vs model (previous session): {a['execution_gap']}")
+    t = s.get("ticket")
+    if t:
+        lines += ["", "## Webull ticket (manual entry via the Claude connector)", "",
+                  f"- {t['status']}: {len(t['orders'])} order(s), hash `{t['hash']}`; see tickets/latest.md"]
     lines += ["", "> Paper only. Nothing here is evidence of future profit; promotions need your approval.", ""]
     return "\n".join(lines)
