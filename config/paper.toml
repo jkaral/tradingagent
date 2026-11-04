@@ -1,0 +1,17 @@
+# Paper-trading pipeline (no secrets here; keys live in the OS keychain via `invest-agent-paper secrets set`).
+start_date = "2026-11-04"     # first decision is made on this session's close
+capital = "5000"              # CAD, paper
+symbols = ["VFV.TO", "XIU.TO", "XEQT.TO", "ZAG.TO", "SPY", "QQQ", "AAPL", "MSFT"]
+benchmark = "VFV.TO"          # total return, dividends reinvested
+owner_profile = "config/owner-profile.toml"
+root = "var/paper"            # git-ignored: data snapshots, journal, reports, learning history
+daily_proof = true            # truncate + scramble proof on the previous session, every run
+
+[webull]
+# Sandbox (paper) only; production is refused by the code. US symbols only (the OpenAPI is US-market).
+mirror_enabled = false        # turn on after `invest-agent-paper webull check` succeeds
+mirror_variant = "lab"        # which book to mirror; "champion" holds cash until a rule passes the detector
+account_id = ""               # from `webull check`
+account_param = "account_id"  # query name for the account on GET endpoints (unconfirmed in Webull's docs)
+fields_confirmed = false      # set true after checking the saved raw responses match the parsed values
+max_order_usd = "10000"
