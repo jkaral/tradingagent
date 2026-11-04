@@ -250,7 +250,9 @@ class WebullSandbox:
             raise ValueError("client_order_id must be 1..32 characters")
         order = {"client_order_id": client_order_id, "combo_type": "NORMAL", "symbol": symbol,
                  "instrument_type": "EQUITY", "market": "US", "order_type": "LIMIT",
-                 "limit_price": f"{Decimal(limit_price):.2f}", "quantity": str(int(quantity)), "side": side,
+                 "limit_price": str(Decimal(limit_price).quantize(Decimal("0.01"), rounding="ROUND_DOWN" if side == "BUY"
+                                                                     else "ROUND_UP")),
+                 "quantity": str(int(quantity)), "side": side,
                  "time_in_force": "DAY", "support_trading_session": "CORE", "entrust_type": "QTY"}
         return self.call("POST", "/trading/orders/place", body={"account_id": account_id, "new_orders": [order]})
 

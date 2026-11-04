@@ -5,15 +5,32 @@ Secrets never go in config files, the repository, logs, reports or prompts. Valu
 printed: ``describe()`` reports only whether a name is set.
 
 Names in use:
-    webull.sandbox.app_key, webull.sandbox.app_secret   (Webull OpenAPI test environment)
+    alpaca.paper.key_id, alpaca.paper.secret_key        (Alpaca paper trading; used by the cloud run)
+    webull.sandbox.app_key, webull.sandbox.app_secret   (Webull OpenAPI test environment; US accounts only)
 
-Set one with:  invest-agent-paper secrets set webull.sandbox.app_key   (you are prompted; input hidden)
+Set one locally with:  invest-agent-paper secrets set alpaca.paper.key_id   (you are prompted; input hidden)
+
+In the cloud (GitHub Actions) there is no OS keychain. There, and only there, a secret may come from an
+environment variable that the workflow fills from GitHub's encrypted secrets: IA_ + the name in upper
+case with dots as underscores, e.g. IA_ALPACA_PAPER_KEY_ID. It is used only when GITHUB_ACTIONS=true.
 """
 
 from __future__ import annotations
 
+import os
+
 SERVICE = "invest-agent"
-KNOWN = ("webull.sandbox.app_key", "webull.sandbox.app_secret")
+KNOWN = ("alpaca.paper.key_id", "alpaca.paper.secret_key", "webull.sandbox.app_key", "webull.sandbox.app_secret")
+
+
+def env_name(name: str) -> str:
+    return "IA_" + name.upper().replace(".", "_")
+
+
+def _from_ci_env(name: str) -> str | None:
+    if os.environ.get("GITHUB_ACTIONS") != "true":
+        return None
+    return os.environ.get(env_name(name)) or None
 
 
 class SecretMissing(LookupError):
@@ -29,6 +46,11 @@ def _kr():
 
 
 def get(name: str) -> str:
+    v = _from_ci_env(name)
+    if v:
+        return v
+    if os.environ.get("GITHUB_ACTIONS") == "true":
+        raise SecretMissing(f"GitHub secret {env_name(name)} is not set (repository Settings → Secrets → Actions)")
     v = _kr().get_password(SERVICE, name)
     if not v:
         raise SecretMissing(f"secret {name!r} is not set. Run: invest-agent-paper secrets set {name}")
@@ -51,6 +73,9 @@ def describe() -> dict[str, bool]:
     """Which known secrets are set. Never returns values."""
     out = {}
     for n in KNOWN:
+        if _from_ci_env(n):
+            out[n] = True
+            continue
         try:
             out[n] = bool(_kr().get_password(SERVICE, n))
         except Exception:
