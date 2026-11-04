@@ -3,8 +3,8 @@
 A personal trading-agent framework for a Canadian investor, run in **paper** mode. Five agents (data
 research, strategy builder, risk and compliance, portfolio manager, tax manager) and a bull/bear/chair
 council decide end-of-day; every entry needs a trade plan that passes the owner's rules. A daily pipeline
-paper-trades on real data, runs shadow variants, learns from the outcomes, and can mirror US orders into a
-**Webull sandbox** account. It also keeps the original manual-proposal tools (holdings import,
+paper-trades on real data, runs shadow variants, learns from the outcomes, and writes a daily order ticket
+that a Claude conversation with the **Webull Canada connector** can stage for your confirmation in the app. It also keeps the original manual-proposal tools (holdings import,
 reconciliation, policy checks, tax records).
 
 **Start here:** [docs/paper_trading.md](docs/paper_trading.md) (daily pipeline, learning, Webull sandbox)
@@ -68,6 +68,7 @@ run `record-fill`. Keep real exports in `private/` (git-ignored) or outside the 
 | [docs/architecture_layers.md](docs/architecture_layers.md) | Your five-layer architecture mapped to the code: exists / add / defer |
 | [docs/ai_trading_landscape.md](docs/ai_trading_landscape.md) | What current AI trading-bot projects do (Oct 2026) |
 | [docs/paper_trading.md](docs/paper_trading.md) | Daily paper pipeline, how the system learns, Webull sandbox setup |
+| [docs/webull_claude_connector.md](docs/webull_claude_connector.md) | Webull Canada via the Claude connector: rules and next steps |
 | [status-quo.md](status-quo.md) | Handoff: done, open, and the steps that need you |
 | [docs/samples/](docs/samples/) | Sample review, backtest, tax and activity reports (hypothetical) |
 

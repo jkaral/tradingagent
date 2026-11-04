@@ -38,27 +38,30 @@ https://claude.ai/artifact/DHZJzsd6irruHzeLQps3zk)
 
 | # | Item | Blocked on |
 |---|---|---|
-| 1 | First live sandbox connection; confirm the response field names | Your sandbox keys (steps below) |
+| 1 | Connect Webull Canada through the Claude connector, and find out whether it reaches a paper account (the OpenAPI sandbox is not available: Webull Canada issues no API keys) | You (steps below) |
+| 1b | `fills record` + read-back, so confirmed Webull fills feed the execution-gap learning | Your answer to step 1 |
 | 2 | Daily schedule | You running the printed `schtasks` command, or a decision to use the cloud (F13) |
 | 3 | Months of paper results (challengers need >= 120 days and 30 trades; calibration and meta-labels need 100–200 plans) | Time |
 | 4 | Protective stop orders at the broker (OCO or bracket), not only simulated stops | Sandbox access to verify Webull's combo-order behaviour; required before real money |
 | 5 | Real earnings calendar (single stocks are blocked until then) | Data source decision (F11) |
-| 6 | Webull Canada live access | Webull's written answer; the OpenAPI documents US markets only |
+| 6 | Real-money path in Canada: connector only, with your confirmation of each order (no unattended automation exists for Webull Canada clients) | Webull's written answer; the graduation checklist |
 | 7 | Incremental daily state (today each run replays from start_date; runtime grows by roughly 3 min per paper month) | Not urgent for the first months |
 | 8 | Dividends in the tax reserve (it covers trading gains only) | Small change; tax treatment to confirm with your accountant |
 
 ## What you need to do
 
-1. **Connect the Webull sandbox** (about 15 minutes; details in `docs/paper_trading.md`):
-   1. Sign in at https://www.webull.com/center#openApiManagement → My Application → Sandbox / "Using
-      OpenAPI service in Paper Trading" → apply for the Sandbox Trading API.
-   2. Generate a key, then run `invest-agent-paper secrets set webull.sandbox.app_key` and `... app_secret`.
-   3. Run `invest-agent-paper webull check`, then set `account_id`, `fields_confirmed = true` and
-      `mirror_enabled = true` in `config/paper.toml`.
-   If the Canadian login is refused, email trading.api@webull-us.com and support@webull.ca:
-   > I have a Webull Securities (Canada) account. Can I use the OpenAPI Sandbox (paper) environment for my own
-   > software, and is the Trading API available to Canadian clients for US and TSX listings? Which client
-   > agreement section covers automated orders by software I write for my own account?
+1. **Connect Webull through the Claude connector** (rules and details: `docs/webull_claude_connector.md`):
+   1. In Claude, open Settings → Connectors → Webull, and sign in. Set **every account to Non-Trading** for now.
+   2. Ask the connected Claude: "List my Webull accounts and their types. Is a paper trading account
+      available through this connector?"
+   3. If a paper account is available, set only that one to Trading and name it in `config/paper.toml`
+      `[tickets] account`. If not, keep everything read-only and paper trading stays internal.
+   4. Each evening, if `var/paper/tickets/latest.md` says ENTER, paste its block into a clean order-entry
+      conversation and confirm each order in the app.
+   Ask support@webull.ca:
+   > I have a Webull Securities (Canada) cash account. Can the Claude connector be linked to a paper trading
+   > account? Do staged orders always require my confirmation in the app? Are TSX listings supported through
+   > the connector? Which client-agreement section covers orders prepared by an AI assistant?
 2. **Schedule it:** `invest-agent-paper schedule`, then run the command it prints. The laptop must be on at 18:45.
 3. **Each week**, read `var/paper/reports/latest.md`. **Each month**, run the monthly review.
 4. **Decide the flagged items** below, at your own pace.
@@ -75,7 +78,8 @@ https://claude.ai/artifact/DHZJzsd6irruHzeLQps3zk)
 | F6 | A cap on correlated holdings (VFV, SPY, XEQT and QQQ are mostly one bet) | Yes, e.g. 60% of equity in US large caps | The number is a risk preference |
 | F7 | Universe: the 8 tickers were picked in 2026 with hindsight | Replace with a rules-based list (e.g. the largest liquid TSX and US ETFs) | It changes what the system trades |
 | F8 | FX: the 1.5% per side is an assumption; holding USD would remove it | Check Webull Canada's fee schedule; compare with `lab_usd_cash` | Needs your account facts |
-| F9 | Which book the sandbox mirrors (default `lab`) | Keep `lab`: it is play money, and it is the only way to measure execution while the champion holds cash | Mirroring a book with no proven edge should be a conscious choice |
+| F9 | Which book the ticket comes from (default `lab`) | Keep `lab` for a paper account: it is play money, and the only way to practise entry and measure execution while the champion holds cash. Never for a real account | Entering trades from a book with no proven edge should be a conscious choice |
+| F16 | Connector trading on a real account | Keep real accounts Non-Trading until the graduation checklist passes; even then, every order is confirmed by you | An assistant that can stage orders on real money is a risk you accept, not one to default into |
 | F10 | Paper capital $5,000 vs your real $100 | Paper at the amount you will really trade; at $100 the 1% risk rule ($1) blocks almost every trade | It is your money plan |
 | F11 | Earnings-calendar source | A free issuer-IR or exchange calendar first; paid only if it pays for itself | Licensing and cost |
 | F12 | Data licence: Yahoo's endpoint is unofficial | Fine for personal paper use; a licensed EOD feed before real money | Cost and terms |
@@ -91,6 +95,6 @@ https://claude.ai/artifact/DHZJzsd6irruHzeLQps3zk)
 - [ ] Calibration within about 10 points in every bucket with n >= 100
 - [ ] Sandbox execution gap smaller than the model's assumed costs
 - [ ] Protective stop orders at the broker (item 4)
-- [ ] Webull's written permission for your Canadian account (item 6)
+- [ ] Webull's written answer on connector use for your Canadian account (item 1 email)
 - [ ] Tax professional review (`docs/accountant_checklist.md`)
 - [ ] Your explicit go-ahead, recorded in the audit log

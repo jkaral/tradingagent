@@ -52,11 +52,16 @@ class PaperConfig:
     webull_account_param: str = "account_id"
     webull_fields_confirmed: bool = False
     max_order_usd: Decimal = Decimal("10000")
+    # Order tickets for entry through the Claude-Webull connector (you confirm every order in the app)
+    tickets_enabled: bool = True
+    tickets_variant: str = "lab"
+    tickets_account: str = "Webull PAPER account (only if your Claude connector shows it)"
 
 
 def load_config(path: str | Path) -> PaperConfig:
     j = tomllib.loads(Path(path).read_text(encoding="utf-8"))
     w = j.get("webull", {})
+    t = j.get("tickets", {})
     return PaperConfig(
         start_date=date.fromisoformat(j["start_date"]), capital=Decimal(j["capital"]), symbols=list(j["symbols"]),
         benchmark=j.get("benchmark", "VFV.TO"), owner_profile=j.get("owner_profile", "config/owner-profile.toml"),
@@ -65,7 +70,9 @@ def load_config(path: str | Path) -> PaperConfig:
         mirror_enabled=bool(w.get("mirror_enabled", False)), mirror_variant=w.get("mirror_variant", "lab"),
         webull_account_id=str(w.get("account_id", "")), webull_account_param=w.get("account_param", "account_id"),
         webull_fields_confirmed=bool(w.get("fields_confirmed", False)),
-        max_order_usd=Decimal(str(w.get("max_order_usd", "10000"))))
+        max_order_usd=Decimal(str(w.get("max_order_usd", "10000"))),
+        tickets_enabled=bool(t.get("enabled", True)), tickets_variant=t.get("variant", "lab"),
+        tickets_account=t.get("account", PaperConfig.tickets_account))
 
 
 def _profile(cfg: PaperConfig) -> dict:
@@ -189,6 +196,10 @@ def _run(cfg, root, now, offline, fetcher, broker_factory) -> dict:
             attention.append(f"PROMOTION CANDIDATE: {row['variant']} (needs your approval as a new version)")
     # 5 mirror ---------------------------------------------------------------
     summary["mirror"] = _mirror(cfg, root, cutoff, world, results, checks, attention, broker_factory)
+    if cfg.tickets_enabled and cfg.tickets_variant in results:
+        summary["ticket"] = write_ticket(root, cutoff, cfg, world, results[cfg.tickets_variant], checks["ok"], snap_hash)
+        if not checks["ok"]:
+            attention.append("ticket marked DO NOT ENTER because a check failed")
     summary["status"] = "OK" if checks["ok"] else "CHECK_FAILED"
     _write(root, cutoff, summary, _report(summary))
     return summary
@@ -251,6 +262,62 @@ def _mirror(cfg, root, cutoff, world, results, checks, attention, broker_factory
     out |= {"targets": mp.targets, "broker_positions": mp.broker, "placed": json.loads(json.dumps(placed, default=str)),
             "skipped": mp.skipped}
     return out
+
+
+def _listing(symbol: str) -> tuple[str, str]:
+    return (symbol[:-3], "TSX") if symbol.endswith(".TO") else (symbol, "US")
+
+
+def write_ticket(root: Path, day: date, cfg: PaperConfig, world, result, checks_ok: bool, snap_hash: str) -> dict:
+    """The next session's orders, in each listing's own currency, for entry through the Claude-Webull
+    connector. The connected Claude only transcribes these; you confirm each one in the Webull app."""
+    import hashlib
+
+    from decimal import ROUND_DOWN, ROUND_UP
+
+    from .mirror import holdings_from_log, next_session_orders
+
+    rate = rs._rate_on_or_before(world.fx, day)
+    orders, expected = [], dict(holdings_from_log(result.log))
+    for o in next_session_orders(result.log, day):
+        sym, venue = _listing(o["instrument_id"])
+        cad, q = Decimal(str(o["limit_price"])), int(Decimal(str(o["quantity"])))
+        usd = world.currencies.get(o["instrument_id"]) == "USD"
+        px = (cad / rate).quantize(Decimal("0.01"), rounding=ROUND_DOWN if o["side"] == "BUY" else ROUND_UP) if usd else cad
+        orders.append({"symbol": sym, "exchange": venue, "side": o["side"], "quantity": q, "order_type": "LIMIT",
+                       "limit_price": str(px), "currency": "USD" if usd else "CAD", "time_in_force": "DAY"})
+        expected[o["instrument_id"]] = expected.get(o["instrument_id"], 0) + (q if o["side"] == "BUY" else -q)
+    exp = {f"{_listing(k)[0]} ({_listing(k)[1]})": v for k, v in sorted(expected.items()) if v}
+    body = json.dumps({"day": str(day), "book": cfg.tickets_variant, "orders": orders, "expected": exp}, sort_keys=True)
+    th = hashlib.sha256(body.encode()).hexdigest()[:12]
+    status = "ENTER" if checks_ok else "DO NOT ENTER (a check failed; see the report)"
+    lines = [f"# Order ticket for the session after {day}", "",
+             f"- Status: **{status}**", f"- Book: `{cfg.tickets_variant}` (paper; no proven edge)",
+             f"- Account: {cfg.tickets_account}", f"- Ticket hash: `{th}` · data `{snap_hash[:12]}`", ""]
+    if orders:
+        lines += ["| # | Symbol | Exchange | Side | Quantity | Type | Limit | Currency | Time in force |",
+                  "|---:|---|---|---|---:|---|---:|---|---|"]
+        lines += [f"| {i} | {o['symbol']} | {o['exchange']} | {o['side']} | {o['quantity']} | LIMIT | {o['limit_price']} | "
+                  f"{o['currency']} | DAY |" for i, o in enumerate(orders, 1)]
+    else:
+        lines.append("**No orders.** Nothing to enter for the next session.")
+    lines += ["", "Expected positions after these orders fill: " + (", ".join(f"{k} {v}" for k, v in exp.items()) or "none"), ""]
+    if orders and checks_ok:
+        lines += ["## Paste this into your Claude conversation that has the Webull connector", "", "```",
+                  f"Enter pre-approved paper-trading ticket {th}. Rules: stage ONLY the orders below, exactly as written",
+                  "(symbol, exchange, side, quantity, LIMIT price, DAY). Do not add, remove, resize or change any order, and",
+                  f"give no trading opinions. Use this account only: {cfg.tickets_account}. If that account is not available,",
+                  "stop and tell me. First read my positions in that account and list any differences from the expected",
+                  "positions, but do not act on them. Then stage each order for my confirmation in the Webull app.",
+                  *[f"{i}. {o['side']} {o['quantity']} {o['symbol']} ({o['exchange']}) LIMIT {o['limit_price']} {o['currency']} DAY"
+                    for i, o in enumerate(orders, 1)],
+                  "Expected positions after fills: " + (", ".join(f"{k} {v}" for k, v in exp.items()) or "none"), "```", "",
+                  "Before you confirm each order in the app, check the symbol, side, quantity, limit and account against this table."]
+    (root / "tickets").mkdir(parents=True, exist_ok=True)
+    md = "\n".join(lines) + "\n"
+    (root / "tickets" / f"{day}.md").write_text(md, encoding="utf-8")
+    (root / "tickets" / "latest.md").write_text(md, encoding="utf-8")
+    return {"hash": th, "status": status, "orders": orders, "expected_positions": exp}
 
 
 def _default_client(cfg, root):

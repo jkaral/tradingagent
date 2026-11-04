@@ -7,7 +7,14 @@ owner_profile = "config/owner-profile.toml"
 root = "var/paper"            # git-ignored: data snapshots, journal, reports, learning history
 daily_proof = true            # truncate + scramble proof on the previous session, every run
 
+[tickets]
+# Daily order ticket for entry through the Claude-Webull connector (docs/webull_claude_connector.md).
+enabled = true
+variant = "lab"               # which paper book the ticket comes from
+account = "Webull PAPER account (only if your Claude connector shows it)"
+
 [webull]
+# OpenAPI sandbox mirror: NOT available to Webull Canada clients (no API keys). Kept off, in case that changes.
 # Sandbox (paper) only; production is refused by the code. US symbols only (the OpenAPI is US-market).
 mirror_enabled = false        # turn on after `invest-agent-paper webull check` succeeds
 mirror_variant = "lab"        # which book to mirror; "champion" holds cash until a rule passes the detector

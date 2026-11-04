@@ -77,7 +77,14 @@ What never happens automatically: changing limits, rules, sizes, the universe or
    champion version, and its paper clock restarts.
 4. **Real money** only after the graduation checklist in `status-quo.md` is met.
 
-## Webull sandbox (paper) link
+## Webull link
+
+**Webull Canada does not issue API keys.** The link is the Claude connector: the pipeline writes a daily
+order ticket (`var/paper/tickets/latest.md`), a Claude conversation with the Webull connector stages
+exactly those orders, and you confirm each one in the Webull app. Rules and next steps:
+[webull_claude_connector.md](webull_claude_connector.md).
+
+### OpenAPI sandbox (on hold: US accounts only)
 
 Verified from Webull's developer docs (2026-11-04): test environment `api.sandbox.webull.com`, region
 `us`, US stocks and ETFs only; sandbox Trading API applications are approved automatically. The request

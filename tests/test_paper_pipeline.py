@@ -115,6 +115,27 @@ class _Result:
         self.log = log
 
 
+def test_ticket_lists_exact_orders_in_listing_currency(tmp_path):
+    d = date(2026, 11, 4)
+    log = [{"day": str(d), "agent": "Execution", "message": "PaperFill", "body": "BUY 3 AAA.TO @ 40.0000"},
+           {"day": str(d), "agent": "RiskCompliance", "message": "PreTradeCheck", "body": {"approved": 2, "notes": [], "orders": [
+               {"instrument_id": "BBB", "side": "BUY", "quantity": "4", "limit_price": "756.00"},
+               {"instrument_id": "AAA.TO", "side": "SELL", "quantity": "3", "limit_price": "39.50"}]}}]
+    cfg = pipeline.PaperConfig(start_date=d, capital=Decimal(5000), symbols=SYMS, root=str(tmp_path))
+    t = pipeline.write_ticket(tmp_path, d, cfg, _World(), _Result(log), True, "f" * 64)
+    assert t["orders"] == [
+        {"symbol": "BBB", "exchange": "US", "side": "BUY", "quantity": 4, "order_type": "LIMIT", "limit_price": "540.00",
+         "currency": "USD", "time_in_force": "DAY"},
+        {"symbol": "AAA", "exchange": "TSX", "side": "SELL", "quantity": 3, "order_type": "LIMIT", "limit_price": "39.50",
+         "currency": "CAD", "time_in_force": "DAY"}]
+    assert t["expected_positions"] == {"BBB (US)": 4}
+    md = (tmp_path / "tickets" / "latest.md").read_text()
+    assert "Paste this" in md and t["hash"] in md
+    bad = pipeline.write_ticket(tmp_path, d, cfg, _World(), _Result(log), False, "f" * 64)
+    assert bad["status"].startswith("DO NOT ENTER")
+    assert "Paste this" not in (tmp_path / "tickets" / "latest.md").read_text()
+
+
 def test_mirror_step_places_us_orders_once_and_respects_kill_switch(tmp_path):
     d = date(2026, 11, 4)
     log = [{"day": str(d), "agent": "RiskCompliance", "message": "PreTradeCheck", "body": {"approved": 2, "notes": [], "orders": [
