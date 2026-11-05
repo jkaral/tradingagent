@@ -70,6 +70,7 @@ jobs:
       - name: Save paper state
         if: always()
         run: |
+          [ -d var/paper ] || { echo "No paper state to save (an earlier step failed before restoring it)."; exit 0; }
           cd var/paper
           rm -f .lock
           git add -A

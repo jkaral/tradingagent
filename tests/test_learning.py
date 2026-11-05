@@ -87,8 +87,21 @@ def test_execution_gap():
     assert g["unfilled_rate"] == 0.5 and g["avg_adverse_slippage_bps"] == pytest.approx(10.0)
 
 
+def test_secretstore_refuses_the_keychain_in_ci(monkeypatch):
+    """On GitHub Actions a secret must come from repository secrets, never a keychain."""
+    import invest_agent.secretstore as ss
+
+    monkeypatch.setenv("GITHUB_ACTIONS", "true")
+    monkeypatch.delenv(ss.env_name("webull.sandbox.app_key"), raising=False)
+    monkeypatch.setattr(ss, "_kr", lambda: pytest.fail("the keychain must not be read in CI"))
+    with pytest.raises(ss.SecretMissing, match="GitHub secret"):
+        ss.get("webull.sandbox.app_key")
+
+
 def test_secretstore_never_returns_values_from_describe(monkeypatch):
     import invest_agent.secretstore as ss
+
+    monkeypatch.delenv("GITHUB_ACTIONS", raising=False)  # this test exercises the local keychain path
 
     store = {}
 
