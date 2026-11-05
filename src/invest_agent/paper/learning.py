@@ -98,19 +98,37 @@ def bootstrap_expectancy(rs: list[float], n: int = 2000, seed: int = 7) -> dict:
 
 
 # ---------------------------------------------------------------------------- 4. champion / challenger
+def trials_tried(path: Path) -> int:
+    """Distinct challenger variants ever registered in learning/trials.jsonl, retired ones included.
+
+    The Bonferroni count must cover every variant ever tried, not only the ones running today;
+    otherwise retiring losers and adding new ideas would quietly loosen the gate.
+    """
+    if not path.exists():
+        return 0
+    names = set()
+    for line in path.read_text(encoding="utf-8").splitlines():
+        if line.strip():
+            row = json.loads(line)
+            if row.get("role") == "challenger":
+                names.add(row["variant"])
+    return len(names)
+
+
 def compare_variants(curves: dict[str, list], trades: dict[str, int], benchmark: dict, base: str = "lab",
-                     min_days: int = 120, min_trades: int = 30) -> list[dict]:
+                     min_days: int = 120, min_trades: int = 30, n_tried: int = 0) -> list[dict]:
     from ..agents.challengers import ChallengerSpec, compare
     from ..scorecard import SuccessCriteria
 
     others = [k for k in curves if k not in (base, "champion")]
+    n_tests = max(len(others), n_tried)
     rows = []
     for k in others:
         if len(curves[k]) < 3 or len(curves[base]) < 3:
             rows.append({"variant": k, "decision": "INSUFFICIENT_EVIDENCE", "reasons": ["fewer than 3 sessions"]})
             continue
         c = compare(ChallengerSpec(k, "variant", 0.0, "paper-lab", ""), curves[base], curves[k], trades.get(k, 0),
-                    len(others), benchmark, SuccessCriteria(), min_days=min_days, min_trades=min_trades)
+                    n_tests, benchmark, SuccessCriteria(), min_days=min_days, min_trades=min_trades)
         rows.append({"variant": k, "days": c.days, "trades": c.challenger_trades, "base_return": c.champion_return,
                      "variant_return": c.challenger_return, "p_adjusted": c.p_adjusted,
                      "scorecard": c.scorecard_verdict, "decision": c.decision, "reasons": c.reasons})

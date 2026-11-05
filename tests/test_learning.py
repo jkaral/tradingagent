@@ -6,7 +6,28 @@ from datetime import date, timedelta
 import pytest
 
 from invest_agent.agents.tradeplan import PlanRules, Planner
-from invest_agent.paper.learning import BUCKETS, Calibrator, MetaLabeler, bootstrap_expectancy, cusum, execution_gap
+from invest_agent.paper.learning import (BUCKETS, Calibrator, MetaLabeler, bootstrap_expectancy, cusum,
+                                         execution_gap, trials_tried)
+from invest_agent.paper.pipeline import TRIALS_REGISTRY
+from invest_agent.paper.variants import VARIANTS
+
+
+def test_trials_registry_counts_retired_challengers(tmp_path):
+    reg = tmp_path / "trials.jsonl"
+    assert trials_tried(reg) == 0
+    reg.write_text('{"variant": "lab", "role": "lab"}\n{"variant": "a", "role": "challenger"}\n'
+                   '{"variant": "a", "role": "challenger", "status": "retired"}\n'
+                   '{"variant": "b", "role": "challenger", "status": "retired"}\n', encoding="utf-8")
+    assert trials_tried(reg) == 2
+
+
+def test_every_live_challenger_is_registered():
+    """A variant cannot run without being counted in the multiple-testing correction."""
+    import json
+    rows = [json.loads(x) for x in TRIALS_REGISTRY.read_text(encoding="utf-8").splitlines() if x.strip()]
+    registered = {r["variant"] for r in rows}
+    assert {v.name for v in VARIANTS} <= registered
+    assert trials_tried(TRIALS_REGISTRY) >= sum(v.role == "challenger" for v in VARIANTS)
 
 
 def test_calibration_moves_toward_observed_hit_rate():
@@ -66,8 +87,21 @@ def test_execution_gap():
     assert g["unfilled_rate"] == 0.5 and g["avg_adverse_slippage_bps"] == pytest.approx(10.0)
 
 
+def test_secretstore_refuses_the_keychain_in_ci(monkeypatch):
+    """On GitHub Actions a secret must come from repository secrets, never a keychain."""
+    import invest_agent.secretstore as ss
+
+    monkeypatch.setenv("GITHUB_ACTIONS", "true")
+    monkeypatch.delenv(ss.env_name("webull.sandbox.app_key"), raising=False)
+    monkeypatch.setattr(ss, "_kr", lambda: pytest.fail("the keychain must not be read in CI"))
+    with pytest.raises(ss.SecretMissing, match="GitHub secret"):
+        ss.get("webull.sandbox.app_key")
+
+
 def test_secretstore_never_returns_values_from_describe(monkeypatch):
     import invest_agent.secretstore as ss
+
+    monkeypatch.delenv("GITHUB_ACTIONS", raising=False)  # this test exercises the local keychain path
 
     store = {}
 

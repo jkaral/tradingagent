@@ -3,6 +3,7 @@
     invest-agent-paper run                    daily cycle (after 18:30 Toronto time on weekdays)
     invest-agent-paper run --offline          reuse the latest data snapshot (no download)
     invest-agent-paper report                 print the latest report
+    invest-agent-paper weekly [--since DAY]   weekly report from the journals (no AI; says if a review is needed)
     invest-agent-paper secrets set NAME       store a secret in the OS keychain (hidden prompt)
     invest-agent-paper secrets status         which secrets are set (never shows values)
     invest-agent-paper webull check           read-only: accounts, balance, positions; saves raw responses
@@ -37,6 +38,22 @@ def cmd_run(args) -> int:
 def cmd_report(args) -> int:
     p = Path(_cfg(args).root) / "reports" / "latest.md"
     print(p.read_text(encoding="utf-8") if p.exists() else "No report yet: run `invest-agent-paper run`.")
+    return 0
+
+
+def cmd_weekly(args) -> int:
+    from . import weekly
+
+    root = Path(args.root or _cfg(args).root)
+    text, flags = weekly.build(root, since=args.since, review_day=args.day)
+    if args.out:
+        Path(args.out).parent.mkdir(parents=True, exist_ok=True)
+        Path(args.out).write_text(text, encoding="utf-8")
+    else:
+        if hasattr(sys.stdout, "reconfigure"):
+            sys.stdout.reconfigure(encoding="utf-8")  # Windows consoles default to cp1252
+        print(text)
+    print(f"needs_claude_review={'true' if flags else 'false'}", file=sys.stderr)
     return 0
 
 
@@ -152,6 +169,12 @@ def main(argv=None) -> int:
     r.add_argument("--offline", action="store_true")
     r.set_defaults(fn=cmd_run)
     sub.add_parser("report").set_defaults(fn=cmd_report)
+    wk = sub.add_parser("weekly")
+    wk.add_argument("--root", help="paper state folder (default: root in the config)")
+    wk.add_argument("--since", help="last reviewed decision day, YYYY-MM-DD")
+    wk.add_argument("--day", help="review date for the title")
+    wk.add_argument("--out", help="write the report here instead of printing it")
+    wk.set_defaults(fn=cmd_weekly)
     s = sub.add_parser("secrets")
     s.add_argument("action", choices=["set", "status"])
     s.add_argument("name", nargs="?")

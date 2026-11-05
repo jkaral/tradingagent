@@ -1,0 +1,92 @@
+name: weekly-review
+
+# Saturday 14:00 UTC (9:00 Toronto in winter). Costs $0: no AI, no API key. It builds the weekly report from the
+# paper journals (invest-agent-paper weekly), commits it as github-actions, runs every test including the
+# agent-PR guardrails, and opens a review/<date> PR. If the report says "needs a Claude review", run
+# /weekly-review in Claude Code (your plan, no API cost) for the four-role review and any new variants.
+on:
+  schedule:
+    - cron: "0 14 * * 6"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+  actions: write   # to start pr-checks on the review branch (PRs opened by this token do not trigger CI)
+
+concurrency:
+  group: weekly-review
+  cancel-in-progress: false
+
+jobs:
+  report:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: New paper results since the last review?
+        id: gate
+        run: |
+          if ! git rev-parse -q --verify origin/paper-state >/dev/null; then
+            echo "No paper-state branch yet: nothing to review."; echo "run=false" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          sha=$(git rev-parse origin/paper-state)
+          last=$(grep -oE '[0-9a-f]{40}' learning/reviewed.md | tail -1 || true)
+          if [ "$sha" = "$last" ]; then
+            echo "No new paper results since $sha."; echo "run=false" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          since=$(grep -oE '^[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{4}-[0-9]{2}-[0-9]{2}' learning/reviewed.md | tail -1 | cut -d' ' -f2 || true)
+          { echo "run=true"; echo "sha=$sha"; echo "since=$since"; echo "date=$(date -u +%F)"; } >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-python@v5
+        if: steps.gate.outputs.run == 'true'
+        with:
+          python-version: "3.13"
+          cache: pip
+
+      - name: Build the report (no AI)
+        id: build
+        if: steps.gate.outputs.run == 'true'
+        env:
+          DATE: ${{ steps.gate.outputs.date }}
+          SINCE: ${{ steps.gate.outputs.since }}
+          SHA: ${{ steps.gate.outputs.sha }}
+        run: |
+          pip install -e ".[dev]"
+          git worktree add -q var/paper origin/paper-state
+          git checkout -q -b "review/$DATE"
+          invest-agent-paper weekly --root var/paper ${SINCE:+--since "$SINCE"} --day "$DATE" --out "docs/reviews/$DATE.md" 2> "$RUNNER_TEMP/flag"
+          day=$(ls var/paper/journal/*.json | sort | tail -1 | xargs basename | cut -d. -f1)
+          echo "$DATE $day $SHA weekly-report" >> learning/reviewed.md
+          git worktree remove --force var/paper
+          echo "title=$(head -1 docs/reviews/$DATE.md | sed 's/^#* *//' | cut -c1-90)" >> "$GITHUB_OUTPUT"
+
+      - name: Commit, run every test including the agent guardrails
+        if: steps.gate.outputs.run == 'true'
+        env:
+          DATE: ${{ steps.gate.outputs.date }}
+          TITLE: ${{ steps.build.outputs.title }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/reviews learning/reviewed.md
+          git commit -q -m "$TITLE"
+          GITHUB_HEAD_REF="review/$DATE" GITHUB_BASE_REF=main python -m pytest -q -p no:cacheprovider -m "not slow"
+
+      - name: Push the branch and open the PR
+        if: steps.gate.outputs.run == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DATE: ${{ steps.gate.outputs.date }}
+          TITLE: ${{ steps.build.outputs.title }}
+        run: |
+          git push -q "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}.git" "review/$DATE"
+          cp "docs/reviews/$DATE.md" "$RUNNER_TEMP/body.md"
+          printf '\n---\nOpened by the weekly-review workflow (no AI, $0). Merge to record the review.\n' >> "$RUNNER_TEMP/body.md"
+          gh pr create --base main --head "review/$DATE" --title "$TITLE" --body-file "$RUNNER_TEMP/body.md"
+          gh workflow run pr-checks.yml --ref "review/$DATE"
