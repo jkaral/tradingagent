@@ -1,0 +1,13 @@
+# Every change needs the owner's review. Enforced only once branch protection is on for main, which a
+# private repo needs GitHub Pro for; until then CI (pr-checks) is the hard check and this file is advisory.
+*                                   @jkaral
+
+# Guardrails: the reviewer agent's PRs fail CI if they touch these (tests/test_protected_paths.py).
+/tests/test_protected_paths.py      @jkaral
+/.github/                           @jkaral
+/src/invest_agent/policy.py         @jkaral
+/src/invest_agent/approvals.py      @jkaral
+/src/invest_agent/execution.py      @jkaral
+/src/invest_agent/broker/           @jkaral
+/src/invest_agent/secretstore.py    @jkaral
+/config/                            @jkaral
