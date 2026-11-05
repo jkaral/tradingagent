@@ -6,7 +6,28 @@ from datetime import date, timedelta
 import pytest
 
 from invest_agent.agents.tradeplan import PlanRules, Planner
-from invest_agent.paper.learning import BUCKETS, Calibrator, MetaLabeler, bootstrap_expectancy, cusum, execution_gap
+from invest_agent.paper.learning import (BUCKETS, Calibrator, MetaLabeler, bootstrap_expectancy, cusum,
+                                         execution_gap, trials_tried)
+from invest_agent.paper.pipeline import TRIALS_REGISTRY
+from invest_agent.paper.variants import VARIANTS
+
+
+def test_trials_registry_counts_retired_challengers(tmp_path):
+    reg = tmp_path / "trials.jsonl"
+    assert trials_tried(reg) == 0
+    reg.write_text('{"variant": "lab", "role": "lab"}\n{"variant": "a", "role": "challenger"}\n'
+                   '{"variant": "a", "role": "challenger", "status": "retired"}\n'
+                   '{"variant": "b", "role": "challenger", "status": "retired"}\n', encoding="utf-8")
+    assert trials_tried(reg) == 2
+
+
+def test_every_live_challenger_is_registered():
+    """A variant cannot run without being counted in the multiple-testing correction."""
+    import json
+    rows = [json.loads(x) for x in TRIALS_REGISTRY.read_text(encoding="utf-8").splitlines() if x.strip()]
+    registered = {r["variant"] for r in rows}
+    assert {v.name for v in VARIANTS} <= registered
+    assert trials_tried(TRIALS_REGISTRY) >= sum(v.role == "challenger" for v in VARIANTS)
 
 
 def test_calibration_moves_toward_observed_hit_rate():

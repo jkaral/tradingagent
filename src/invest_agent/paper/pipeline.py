@@ -32,6 +32,9 @@ from .fetch import decision_cutoff, fetch_snapshot, latest_snapshot, verify_snap
 from .mirror import model_fill_prices, plan_mirror
 from .variants import VARIANTS, by_name
 
+# Every challenger ever tried (retired ones too); sets the Bonferroni count in the challenger gate.
+TRIALS_REGISTRY = Path(__file__).resolve().parents[3] / "learning" / "trials.jsonl"
+
 PRIOR = Path("config/learning-prior.json")
 
 
@@ -201,7 +204,8 @@ def _run(cfg, root, now, offline, fetcher, broker_factory, alpaca_factory=None) 
         "meta_labeling": L.MetaLabeler().evaluate(lab.plan_outcomes if lab else []),
         "challengers_vs_lab": L.compare_variants({k: r.equity_curve for k, r in results.items()},
                                                  {k: len([o for o in r.plan_outcomes if o.reason != "OPEN_AT_END"])
-                                                  for k, r in results.items()}, bench),
+                                                  for k, r in results.items()}, bench,
+                                                 n_tried=L.trials_tried(TRIALS_REGISTRY)),
     }
     if summary["learning"]["drift_lab"]["alarm"]:
         attention.append("DRIFT ALARM: lab plans keep underperforming their own estimates; review before any change")
