@@ -1,6 +1,6 @@
-# Paper trading report: 2026-11-10
+# Paper trading report: 2026-11-11
 
-Run 2026-11-11T03:05:16.913909+00:00 · data snapshot `20261111T030516Z` · SHA-256 `8bd9c7a694bcc0bf…`
+Run 2026-11-12T04:20:23.635046+00:00 · data snapshot `20261112T042023Z` · SHA-256 `ec9cd9c7a2e4fb17…`
 
 ## Needs your attention
 
@@ -9,22 +9,22 @@ Run 2026-11-11T03:05:16.913909+00:00 · data snapshot `20261111T030516Z` · SHA-
 ## Checks
 
 - Clock-guard violations: 0
-- No-look-ahead proof (truncate, cut 2026-11-09, 36 messages): identical
-- No-look-ahead proof (scramble, cut 2026-11-09, 36 messages): identical
+- No-look-ahead proof (truncate, cut 2026-11-10, 43 messages): identical
+- No-look-ahead proof (scramble, cut 2026-11-10, 43 messages): identical
 
 ## Variants (paper period to date)
 
 | Variant | Role | Return | VFV (total return) | Max DD | Closed | Win | Expectancy (90% interval) | Next-session orders |
 |---|---|---:|---:|---:|---:|---:|---|---|
-| champion | champion | +0.00% | -0.56% | 0.0% | 0 | – | – | none |
-| lab | lab | +0.00% | -0.56% | 0.0% | 0 | – | – | none |
-| lab_council | challenger | +0.00% | -0.56% | 0.0% | 0 | – | – | none |
-| lab_no_ev | challenger | +0.00% | -0.56% | 0.0% | 0 | – | – | none |
-| lab_swing | challenger | +0.00% | -0.56% | 0.0% | 0 | – | – | none |
-| lab_atr_target | challenger | +0.00% | -0.56% | 0.0% | 0 | – | – | none |
-| lab_wide_stop | challenger | +0.00% | -0.56% | 0.0% | 0 | – | – | none |
-| lab_calibrated | challenger | +0.00% | -0.56% | 0.0% | 0 | – | – | none |
-| lab_usd_cash | challenger | +0.00% | -0.56% | 0.0% | 0 | – | – | none |
+| champion | champion | +0.00% | +1.18% | 0.0% | 0 | – | – | none |
+| lab | lab | +0.00% | +1.18% | 0.0% | 0 | – | – | none |
+| lab_council | challenger | +0.00% | +1.18% | 0.0% | 0 | – | – | none |
+| lab_no_ev | challenger | +0.00% | +1.18% | 0.0% | 0 | – | – | none |
+| lab_swing | challenger | +0.00% | +1.18% | 0.0% | 0 | – | – | none |
+| lab_atr_target | challenger | +0.00% | +1.18% | 0.0% | 0 | – | – | none |
+| lab_wide_stop | challenger | +0.00% | +1.18% | 0.0% | 0 | – | – | none |
+| lab_calibrated | challenger | +0.00% | +1.18% | 0.0% | 0 | – | – | none |
+| lab_usd_cash | challenger | +0.00% | +1.18% | 0.0% | 0 | – | – | none |
 
 ## Learning
 
@@ -34,13 +34,13 @@ Run 2026-11-11T03:05:16.913909+00:00 · data snapshot `20261111T030516Z` · SHA-
 
 | Challenger vs lab | Days | Trades | Decision | Why |
 |---|---:|---:|---|---|
-| lab_council | 4 | 0 | INSUFFICIENT_EVIDENCE | need >= 120 days and >= 30 trades; have 4 and 0 |
-| lab_no_ev | 4 | 0 | INSUFFICIENT_EVIDENCE | need >= 120 days and >= 30 trades; have 4 and 0 |
-| lab_swing | 4 | 0 | INSUFFICIENT_EVIDENCE | need >= 120 days and >= 30 trades; have 4 and 0 |
-| lab_atr_target | 4 | 0 | INSUFFICIENT_EVIDENCE | need >= 120 days and >= 30 trades; have 4 and 0 |
-| lab_wide_stop | 4 | 0 | INSUFFICIENT_EVIDENCE | need >= 120 days and >= 30 trades; have 4 and 0 |
-| lab_calibrated | 4 | 0 | INSUFFICIENT_EVIDENCE | need >= 120 days and >= 30 trades; have 4 and 0 |
-| lab_usd_cash | 4 | 0 | INSUFFICIENT_EVIDENCE | need >= 120 days and >= 30 trades; have 4 and 0 |
+| lab_council | 5 | 0 | INSUFFICIENT_EVIDENCE | need >= 120 days and >= 30 trades; have 5 and 0 |
+| lab_no_ev | 5 | 0 | INSUFFICIENT_EVIDENCE | need >= 120 days and >= 30 trades; have 5 and 0 |
+| lab_swing | 5 | 0 | INSUFFICIENT_EVIDENCE | need >= 120 days and >= 30 trades; have 5 and 0 |
+| lab_atr_target | 5 | 0 | INSUFFICIENT_EVIDENCE | need >= 120 days and >= 30 trades; have 5 and 0 |
+| lab_wide_stop | 5 | 0 | INSUFFICIENT_EVIDENCE | need >= 120 days and >= 30 trades; have 5 and 0 |
+| lab_calibrated | 5 | 0 | INSUFFICIENT_EVIDENCE | need >= 120 days and >= 30 trades; have 5 and 0 |
+| lab_usd_cash | 5 | 0 | INSUFFICIENT_EVIDENCE | need >= 120 days and >= 30 trades; have 5 and 0 |
 
 ## Webull sandbox mirror
 
@@ -53,6 +53,6 @@ Run 2026-11-11T03:05:16.913909+00:00 · data snapshot `20261111T030516Z` · SHA-
 
 ## Webull ticket (manual entry via the Claude connector)
 
-- ENTER: 0 order(s), hash `87bd3200346d`; see tickets/latest.md
+- ENTER: 0 order(s), hash `3e98de6f2768`; see tickets/latest.md
 
 > Paper only. Nothing here is evidence of future profit; promotions need your approval.
