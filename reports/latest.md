@@ -1,6 +1,6 @@
-# Paper trading report: 2026-11-19
+# Paper trading report: 2026-11-20
 
-Run 2026-11-20T04:20:58.896434+00:00 · data snapshot `20261120T042058Z` · SHA-256 `a8f6b9a3e170ec3a…`
+Run 2026-11-21T04:18:17.207827+00:00 · data snapshot `20261121T041817Z` · SHA-256 `025418642cabf6c5…`
 
 ## Needs your attention
 
@@ -9,22 +9,22 @@ Run 2026-11-20T04:20:58.896434+00:00 · data snapshot `20261120T042058Z` · SHA-
 ## Checks
 
 - Clock-guard violations: 0
-- No-look-ahead proof (truncate, cut 2026-11-18, 96 messages): identical
-- No-look-ahead proof (scramble, cut 2026-11-18, 96 messages): identical
+- No-look-ahead proof (truncate, cut 2026-11-19, 103 messages): identical
+- No-look-ahead proof (scramble, cut 2026-11-19, 103 messages): identical
 
 ## Variants (paper period to date)
 
 | Variant | Role | Return | VFV (total return) | Max DD | Closed | Win | Expectancy (90% interval) | Next-session orders |
 |---|---|---:|---:|---:|---:|---:|---|---|
-| champion | champion | +0.00% | -3.91% | 0.0% | 0 | – | – | none |
-| lab | lab | +0.00% | -3.91% | 0.0% | 0 | – | – | none |
-| lab_council | challenger | +0.00% | -3.91% | 0.0% | 0 | – | – | none |
-| lab_no_ev | challenger | +0.00% | -3.91% | 0.0% | 0 | – | – | none |
-| lab_swing | challenger | +0.00% | -3.91% | 0.0% | 0 | – | – | none |
-| lab_atr_target | challenger | -0.30% | -3.91% | 0.3% | 1 | +0.00% | -1.07R | none |
-| lab_wide_stop | challenger | +0.00% | -3.91% | 0.0% | 0 | – | – | none |
-| lab_calibrated | challenger | +0.00% | -3.91% | 0.0% | 0 | – | – | none |
-| lab_usd_cash | challenger | +0.00% | -3.91% | 0.0% | 0 | – | – | none |
+| champion | champion | +0.00% | -7.41% | 0.0% | 0 | – | – | none |
+| lab | lab | +0.00% | -7.41% | 0.0% | 0 | – | – | BUY 4 VFV.TO @ 176.73; BUY 19 XEQT.TO @ 42.07; BUY 16 XIU.TO @ 50.44 |
+| lab_council | challenger | +0.00% | -7.41% | 0.0% | 0 | – | – | none |
+| lab_no_ev | challenger | +0.00% | -7.41% | 0.0% | 0 | – | – | BUY 4 VFV.TO @ 176.73; BUY 19 XEQT.TO @ 42.07; BUY 16 XIU.TO @ 50.44 |
+| lab_swing | challenger | +0.00% | -7.41% | 0.0% | 0 | – | – | none |
+| lab_atr_target | challenger | -0.30% | -7.41% | 0.3% | 1 | +0.00% | -1.07R | BUY 19 XEQT.TO @ 42.07 |
+| lab_wide_stop | challenger | +0.00% | -7.41% | 0.0% | 0 | – | – | BUY 4 VFV.TO @ 176.73; BUY 19 XEQT.TO @ 42.07; BUY 16 XIU.TO @ 50.44 |
+| lab_calibrated | challenger | +0.00% | -7.41% | 0.0% | 0 | – | – | BUY 4 VFV.TO @ 176.73; BUY 19 XEQT.TO @ 42.07; BUY 16 XIU.TO @ 50.44 |
+| lab_usd_cash | challenger | +0.00% | -7.41% | 0.0% | 0 | – | – | BUY 4 VFV.TO @ 176.73; BUY 19 XEQT.TO @ 42.07; BUY 16 XIU.TO @ 50.44 |
 
 ## Learning
 
@@ -34,13 +34,13 @@ Run 2026-11-20T04:20:58.896434+00:00 · data snapshot `20261120T042058Z` · SHA-
 
 | Challenger vs lab | Days | Trades | Decision | Why |
 |---|---:|---:|---|---|
-| lab_council | 11 | 0 | INSUFFICIENT_EVIDENCE | need >= 120 days and >= 30 trades; have 11 and 0 |
-| lab_no_ev | 11 | 0 | INSUFFICIENT_EVIDENCE | need >= 120 days and >= 30 trades; have 11 and 0 |
-| lab_swing | 11 | 0 | INSUFFICIENT_EVIDENCE | need >= 120 days and >= 30 trades; have 11 and 0 |
-| lab_atr_target | 11 | 1 | INSUFFICIENT_EVIDENCE | need >= 120 days and >= 30 trades; have 11 and 1 |
-| lab_wide_stop | 11 | 0 | INSUFFICIENT_EVIDENCE | need >= 120 days and >= 30 trades; have 11 and 0 |
-| lab_calibrated | 11 | 0 | INSUFFICIENT_EVIDENCE | need >= 120 days and >= 30 trades; have 11 and 0 |
-| lab_usd_cash | 11 | 0 | INSUFFICIENT_EVIDENCE | need >= 120 days and >= 30 trades; have 11 and 0 |
+| lab_council | 12 | 0 | INSUFFICIENT_EVIDENCE | need >= 120 days and >= 30 trades; have 12 and 0 |
+| lab_no_ev | 12 | 0 | INSUFFICIENT_EVIDENCE | need >= 120 days and >= 30 trades; have 12 and 0 |
+| lab_swing | 12 | 0 | INSUFFICIENT_EVIDENCE | need >= 120 days and >= 30 trades; have 12 and 0 |
+| lab_atr_target | 12 | 1 | INSUFFICIENT_EVIDENCE | need >= 120 days and >= 30 trades; have 12 and 1 |
+| lab_wide_stop | 12 | 0 | INSUFFICIENT_EVIDENCE | need >= 120 days and >= 30 trades; have 12 and 0 |
+| lab_calibrated | 12 | 0 | INSUFFICIENT_EVIDENCE | need >= 120 days and >= 30 trades; have 12 and 0 |
+| lab_usd_cash | 12 | 0 | INSUFFICIENT_EVIDENCE | need >= 120 days and >= 30 trades; have 12 and 0 |
 
 ## Webull sandbox mirror
 
@@ -53,6 +53,6 @@ Run 2026-11-20T04:20:58.896434+00:00 · data snapshot `20261120T042058Z` · SHA-
 
 ## Webull ticket (manual entry via the Claude connector)
 
-- ENTER: 0 order(s), hash `6341b5cefd9a`; see tickets/latest.md
+- ENTER: 3 order(s), hash `ea60ca61c2e9`; see tickets/latest.md
 
 > Paper only. Nothing here is evidence of future profit; promotions need your approval.
