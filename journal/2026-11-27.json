@@ -1,0 +1,505 @@
+{
+ "decision_day": "2026-11-27",
+ "run_at": "2026-11-28T04:59:24.597651+00:00",
+ "snapshot": "20261128T045924Z",
+ "snapshot_sha256": "0dc7a54f6b188ac67810b1b327a380cb2cef339f1b2be175773a6bc709f7ef25",
+ "attention": [
+  "Alpaca paper keys not set: GitHub secret IA_ALPACA_PAPER_KEY_ID is not set (repository Settings \u2192 Secrets \u2192 Actions)"
+ ],
+ "checks": {
+  "clock_guard_violations": 0,
+  "proof": [
+   {
+    "cut": "2026-11-26",
+    "variant": "truncate",
+    "messages": 145,
+    "identical": true
+   },
+   {
+    "cut": "2026-11-26",
+    "variant": "scramble",
+    "messages": 145,
+    "identical": true
+   }
+  ],
+  "ok": true
+ },
+ "variants": {
+  "champion": {
+   "role": "champion",
+   "rationale": "the approved system: detector, council and trade-plan gate",
+   "equity": 5000.0,
+   "return": 0.0,
+   "vfv_total_return": -0.026365546218487395,
+   "max_drawdown": 0.0,
+   "closed": 0,
+   "open_at_end": 0,
+   "win_rate": null,
+   "expectancy_r": null,
+   "avg_win_r": null,
+   "avg_loss_r": null,
+   "profit_factor": null,
+   "avg_planned_rr": null,
+   "losses_beyond_plan": 0,
+   "worst_r": null,
+   "exits_by_reason": {},
+   "expectancy_interval": {
+    "n": 0,
+    "mean": null,
+    "lo90": null,
+    "hi90": null,
+    "verdict": "TOO_FEW_TRADES"
+   },
+   "gate_rejections": {},
+   "paused_days": {},
+   "dividends": 0.0,
+   "fees": 0.0,
+   "orders_next_session": []
+  },
+  "lab": {
+   "role": "lab",
+   "rationale": "trade-producing paper book: detector bypassed, council off, plan gate on",
+   "equity": 5000.0,
+   "return": 0.0,
+   "vfv_total_return": -0.026365546218487395,
+   "max_drawdown": 0.0,
+   "closed": 0,
+   "open_at_end": 0,
+   "win_rate": null,
+   "expectancy_r": null,
+   "avg_win_r": null,
+   "avg_loss_r": null,
+   "profit_factor": null,
+   "avg_planned_rr": null,
+   "losses_beyond_plan": 0,
+   "worst_r": null,
+   "exits_by_reason": {},
+   "expectancy_interval": {
+    "n": 0,
+    "mean": null,
+    "lo90": null,
+    "hi90": null,
+    "verdict": "TOO_FEW_TRADES"
+   },
+   "gate_rejections": {
+    "RISK_BUDGET_TOO_SMALL": 27,
+    "REWARD_RISK_BELOW_MIN": 45,
+    "EARNINGS_DATE_UNKNOWN": 32,
+    "NEGATIVE_EXPECTANCY": 8
+   },
+   "paused_days": {},
+   "dividends": 0.0,
+   "fees": 0.0,
+   "orders_next_session": []
+  },
+  "lab_council": {
+   "role": "challenger",
+   "rationale": "does the council add value once trades exist? (it rejected all 50 plans in testing)",
+   "equity": 5000.0,
+   "return": 0.0,
+   "vfv_total_return": -0.026365546218487395,
+   "max_drawdown": 0.0,
+   "closed": 0,
+   "open_at_end": 0,
+   "win_rate": null,
+   "expectancy_r": null,
+   "avg_win_r": null,
+   "avg_loss_r": null,
+   "profit_factor": null,
+   "avg_planned_rr": null,
+   "losses_beyond_plan": 0,
+   "worst_r": null,
+   "exits_by_reason": {},
+   "expectancy_interval": {
+    "n": 0,
+    "mean": null,
+    "lo90": null,
+    "hi90": null,
+    "verdict": "TOO_FEW_TRADES"
+   },
+   "gate_rejections": {
+    "RISK_BUDGET_TOO_SMALL": 27,
+    "REWARD_RISK_BELOW_MIN": 45,
+    "EARNINGS_DATE_UNKNOWN": 32,
+    "NEGATIVE_EXPECTANCY": 8
+   },
+   "paused_days": {},
+   "dividends": 0.0,
+   "fees": 0.0,
+   "orders_next_session": []
+  },
+  "lab_no_ev": {
+   "role": "challenger",
+   "rationale": "control: without the positive-expectancy rule",
+   "equity": 5000.0,
+   "return": 0.0,
+   "vfv_total_return": -0.026365546218487395,
+   "max_drawdown": 0.0,
+   "closed": 0,
+   "open_at_end": 0,
+   "win_rate": null,
+   "expectancy_r": null,
+   "avg_win_r": null,
+   "avg_loss_r": null,
+   "profit_factor": null,
+   "avg_planned_rr": null,
+   "losses_beyond_plan": 0,
+   "worst_r": null,
+   "exits_by_reason": {},
+   "expectancy_interval": {
+    "n": 0,
+    "mean": null,
+    "lo90": null,
+    "hi90": null,
+    "verdict": "TOO_FEW_TRADES"
+   },
+   "gate_rejections": {
+    "RISK_BUDGET_TOO_SMALL": 27,
+    "REWARD_RISK_BELOW_MIN": 45,
+    "EARNINGS_DATE_UNKNOWN": 32
+   },
+   "paused_days": {},
+   "dividends": 0.0,
+   "fees": 0.0,
+   "orders_next_session": []
+  },
+  "lab_swing": {
+   "role": "challenger",
+   "rationale": "align signal and plan horizons: drop the 1-day reversal rule",
+   "equity": 5000.0,
+   "return": 0.0,
+   "vfv_total_return": -0.026365546218487395,
+   "max_drawdown": 0.0,
+   "closed": 0,
+   "open_at_end": 0,
+   "win_rate": null,
+   "expectancy_r": null,
+   "avg_win_r": null,
+   "avg_loss_r": null,
+   "profit_factor": null,
+   "avg_planned_rr": null,
+   "losses_beyond_plan": 0,
+   "worst_r": null,
+   "exits_by_reason": {},
+   "expectancy_interval": {
+    "n": 0,
+    "mean": null,
+    "lo90": null,
+    "hi90": null,
+    "verdict": "TOO_FEW_TRADES"
+   },
+   "gate_rejections": {
+    "RISK_BUDGET_TOO_SMALL": 28,
+    "REWARD_RISK_BELOW_MIN": 45,
+    "EARNINGS_DATE_UNKNOWN": 33,
+    "NEGATIVE_EXPECTANCY": 8
+   },
+   "paused_days": {},
+   "dividends": 0.0,
+   "fees": 0.0,
+   "orders_next_session": []
+  },
+  "lab_atr_target": {
+   "role": "challenger",
+   "rationale": "unbiased target: entry + 3 ATR with a 1.5 ATR minimum stop (the 60-day-high target only qualified after pullbacks)",
+   "equity": 4984.8026,
+   "return": -0.00303948,
+   "vfv_total_return": -0.026365546218487395,
+   "max_drawdown": 0.00303948,
+   "closed": 1,
+   "open_at_end": 0,
+   "win_rate": 0.0,
+   "expectancy_r": -1.0669941867812476,
+   "avg_win_r": null,
+   "avg_loss_r": -1.0669941867812476,
+   "profit_factor": 0.0,
+   "avg_planned_rr": 2.0,
+   "losses_beyond_plan": 0,
+   "worst_r": -1.0669941867812476,
+   "exits_by_reason": {
+    "STOP": 1
+   },
+   "expectancy_interval": {
+    "n": 1,
+    "mean": -1.0669941867812476,
+    "lo90": null,
+    "hi90": null,
+    "verdict": "TOO_FEW_TRADES"
+   },
+   "gate_rejections": {
+    "RISK_BUDGET_TOO_SMALL": 30,
+    "REWARD_RISK_BELOW_MIN": 48,
+    "EARNINGS_DATE_UNKNOWN": 32,
+    "NEGATIVE_EXPECTANCY": 8
+   },
+   "paused_days": {},
+   "dividends": 0.0,
+   "fees": 0.0,
+   "orders_next_session": []
+  },
+  "lab_wide_stop": {
+   "role": "challenger",
+   "rationale": "stops at least 2 ATR away (17 of 30 test stops hit on the entry day)",
+   "equity": 5000.0,
+   "return": 0.0,
+   "vfv_total_return": -0.026365546218487395,
+   "max_drawdown": 0.0,
+   "closed": 0,
+   "open_at_end": 0,
+   "win_rate": null,
+   "expectancy_r": null,
+   "avg_win_r": null,
+   "avg_loss_r": null,
+   "profit_factor": null,
+   "avg_planned_rr": null,
+   "losses_beyond_plan": 0,
+   "worst_r": null,
+   "exits_by_reason": {},
+   "expectancy_interval": {
+    "n": 0,
+    "mean": null,
+    "lo90": null,
+    "hi90": null,
+    "verdict": "TOO_FEW_TRADES"
+   },
+   "gate_rejections": {
+    "RISK_BUDGET_TOO_SMALL": 30,
+    "REWARD_RISK_BELOW_MIN": 52,
+    "EARNINGS_DATE_UNKNOWN": 32,
+    "NEGATIVE_EXPECTANCY": 8
+   },
+   "paused_days": {},
+   "dividends": 0.0,
+   "fees": 0.0,
+   "orders_next_session": []
+  },
+  "lab_calibrated": {
+   "role": "challenger",
+   "rationale": "use learned, point-in-time calibration of the chance of hitting target",
+   "equity": 5000.0,
+   "return": 0.0,
+   "vfv_total_return": -0.026365546218487395,
+   "max_drawdown": 0.0,
+   "closed": 0,
+   "open_at_end": 0,
+   "win_rate": null,
+   "expectancy_r": null,
+   "avg_win_r": null,
+   "avg_loss_r": null,
+   "profit_factor": null,
+   "avg_planned_rr": null,
+   "losses_beyond_plan": 0,
+   "worst_r": null,
+   "exits_by_reason": {},
+   "expectancy_interval": {
+    "n": 0,
+    "mean": null,
+    "lo90": null,
+    "hi90": null,
+    "verdict": "TOO_FEW_TRADES"
+   },
+   "gate_rejections": {
+    "RISK_BUDGET_TOO_SMALL": 27,
+    "REWARD_RISK_BELOW_MIN": 45,
+    "EARNINGS_DATE_UNKNOWN": 32,
+    "NEGATIVE_EXPECTANCY": 33
+   },
+   "paused_days": {},
+   "dividends": 0.0,
+   "fees": 0.0,
+   "orders_next_session": []
+  },
+  "lab_usd_cash": {
+   "role": "challenger",
+   "rationale": "as lab, but US trades from a USD balance (no conversion fee)",
+   "equity": 5000.0,
+   "return": 0.0,
+   "vfv_total_return": -0.026365546218487395,
+   "max_drawdown": 0.0,
+   "closed": 0,
+   "open_at_end": 0,
+   "win_rate": null,
+   "expectancy_r": null,
+   "avg_win_r": null,
+   "avg_loss_r": null,
+   "profit_factor": null,
+   "avg_planned_rr": null,
+   "losses_beyond_plan": 0,
+   "worst_r": null,
+   "exits_by_reason": {},
+   "expectancy_interval": {
+    "n": 0,
+    "mean": null,
+    "lo90": null,
+    "hi90": null,
+    "verdict": "TOO_FEW_TRADES"
+   },
+   "gate_rejections": {
+    "REWARD_RISK_BELOW_MIN": 45,
+    "EARNINGS_DATE_UNKNOWN": 32,
+    "RISK_BUDGET_TOO_SMALL": 17,
+    "NEGATIVE_EXPECTANCY": 8
+   },
+   "paused_days": {},
+   "dividends": 0.0,
+   "fees": 0.0,
+   "orders_next_session": []
+  }
+ },
+ "learning": {
+  "calibration_table": [
+   [
+    0.0,
+    0.2,
+    0.03931
+   ],
+   [
+    0.2,
+    0.3,
+    0.172914
+   ],
+   [
+    0.3,
+    0.4,
+    0.158829
+   ],
+   [
+    0.4,
+    0.5,
+    0.346558
+   ],
+   [
+    0.5,
+    1.01,
+    0.75
+   ]
+  ],
+  "calibration_observations": 40,
+  "calibration_check_lab": {
+   "n": 0,
+   "brier": null,
+   "buckets": [],
+   "enough": false,
+   "note": "needs 100+ completed plans before the estimates can be called honest or not"
+  },
+  "drift_lab": {
+   "statistic": 0.0,
+   "worst": 0.0,
+   "threshold": -4.0,
+   "alarm_on": null,
+   "alarm": false
+  },
+  "meta_labeling": {
+   "status": "INSUFFICIENT_DATA",
+   "n": 0,
+   "needed": 200
+  },
+  "challengers_vs_lab": [
+   {
+    "variant": "lab_council",
+    "days": 17,
+    "trades": 0,
+    "base_return": 0.0,
+    "variant_return": 0.0,
+    "p_adjusted": 1.0,
+    "scorecard": "NOT_YET_MEASURABLE",
+    "decision": "INSUFFICIENT_EVIDENCE",
+    "reasons": [
+     "need >= 120 days and >= 30 trades; have 17 and 0"
+    ]
+   },
+   {
+    "variant": "lab_no_ev",
+    "days": 17,
+    "trades": 0,
+    "base_return": 0.0,
+    "variant_return": 0.0,
+    "p_adjusted": 1.0,
+    "scorecard": "NOT_YET_MEASURABLE",
+    "decision": "INSUFFICIENT_EVIDENCE",
+    "reasons": [
+     "need >= 120 days and >= 30 trades; have 17 and 0"
+    ]
+   },
+   {
+    "variant": "lab_swing",
+    "days": 17,
+    "trades": 0,
+    "base_return": 0.0,
+    "variant_return": 0.0,
+    "p_adjusted": 1.0,
+    "scorecard": "NOT_YET_MEASURABLE",
+    "decision": "INSUFFICIENT_EVIDENCE",
+    "reasons": [
+     "need >= 120 days and >= 30 trades; have 17 and 0"
+    ]
+   },
+   {
+    "variant": "lab_atr_target",
+    "days": 17,
+    "trades": 1,
+    "base_return": 0.0,
+    "variant_return": -0.00303948,
+    "p_adjusted": 1.0,
+    "scorecard": "NOT_YET_MEASURABLE",
+    "decision": "INSUFFICIENT_EVIDENCE",
+    "reasons": [
+     "need >= 120 days and >= 30 trades; have 17 and 1"
+    ]
+   },
+   {
+    "variant": "lab_wide_stop",
+    "days": 17,
+    "trades": 0,
+    "base_return": 0.0,
+    "variant_return": 0.0,
+    "p_adjusted": 1.0,
+    "scorecard": "NOT_YET_MEASURABLE",
+    "decision": "INSUFFICIENT_EVIDENCE",
+    "reasons": [
+     "need >= 120 days and >= 30 trades; have 17 and 0"
+    ]
+   },
+   {
+    "variant": "lab_calibrated",
+    "days": 17,
+    "trades": 0,
+    "base_return": 0.0,
+    "variant_return": 0.0,
+    "p_adjusted": 1.0,
+    "scorecard": "NOT_YET_MEASURABLE",
+    "decision": "INSUFFICIENT_EVIDENCE",
+    "reasons": [
+     "need >= 120 days and >= 30 trades; have 17 and 0"
+    ]
+   },
+   {
+    "variant": "lab_usd_cash",
+    "days": 17,
+    "trades": 0,
+    "base_return": 0.0,
+    "variant_return": 0.0,
+    "p_adjusted": 1.0,
+    "scorecard": "NOT_YET_MEASURABLE",
+    "decision": "INSUFFICIENT_EVIDENCE",
+    "reasons": [
+     "need >= 120 days and >= 30 trades; have 17 and 0"
+    ]
+   }
+  ]
+ },
+ "mirror": {
+  "status": "OFF",
+  "note": "set [webull] mirror_enabled = true in config/paper.toml after `webull check`"
+ },
+ "alpaca": {
+  "status": "NO_KEYS"
+ },
+ "ticket": {
+  "hash": "99429a317338",
+  "status": "ENTER",
+  "orders": [],
+  "expected_positions": {}
+ },
+ "status": "OK"
+}
