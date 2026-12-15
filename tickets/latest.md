@@ -1,9 +1,9 @@
-# Order ticket for the session after 2026-12-11
+# Order ticket for the session after 2026-12-14
 
 - Status: **ENTER**
 - Book: `lab` (paper; no proven edge)
 - Account: Webull PAPER account (only if your Claude connector shows it)
-- Ticket hash: `a4b31117c938` · data `d7fb8df06ec5`
+- Ticket hash: `9d3faa0cfb45` · data `fa7510b688d6`
 
 **No orders.** Nothing to enter for the next session.
 
