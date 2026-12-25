@@ -1,0 +1,14 @@
+{
+ "fetched_at": "2026-12-25T03:24:57.907213+00:00",
+ "files": {
+  "VFV.TO.json": "4b28aaa0202dfa4917f2bfebe57834df8bd773143f0a2b227826a0b564f897c9",
+  "XIU.TO.json": "bde69033f4e027e4d0bff9a9c8548a91faf989ff69417e1f5cf99edf9ad95743",
+  "XEQT.TO.json": "36bcf6c940a6c7f1cbf73cbcfa3cd6f415792796663283fd86fc1b718d977381",
+  "ZAG.TO.json": "3436ebec69f736169c6beb5ea0ae05380a432cebeef51a1fc542fd779c67e882",
+  "SPY.json": "eaa8b1a36728674dab20b6b411a1ec97e93e6197224ceae86761bd797c506b48",
+  "QQQ.json": "6ee4fcd72411ed67110816bb25e9c452a4c1817ed8f8e75ae379c9637c9a73cb",
+  "AAPL.json": "8649272fc4a59576a985773d3dffbb081f1eb727fc9d48cfbfc5f4863253d736",
+  "MSFT.json": "510c8eddded759a371113fe35b1e457d0afc069d6e843a710a5262e9296eb5b7",
+  "FXUSDCAD.json": "ec2d0af82295df65e83ee618e132069aabe51212f40c279baefdbf93b760509d"
+ }
+}
