@@ -1,6 +1,6 @@
 # Paper trading report: 2026-12-24
 
-Run 2026-12-25T03:24:57.907213+00:00 · data snapshot `20261225T032457Z` · SHA-256 `235e08dc0dfd261e…`
+Run 2026-12-26T03:24:43.749468+00:00 · data snapshot `20261226T032443Z` · SHA-256 `4c1c2855e8eca973…`
 
 ## Needs your attention
 
