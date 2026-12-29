@@ -1,16 +1,17 @@
-# Paper trading report: 2026-12-24
+# Paper trading report: 2026-12-28
 
-Run 2026-12-26T03:24:43.749468+00:00 · data snapshot `20261226T032443Z` · SHA-256 `4c1c2855e8eca973…`
+Run 2026-12-29T04:59:08.757478+00:00 · data snapshot `20261229T045908Z` · SHA-256 `67d3cb3919ff3afc…`
 
 ## Needs your attention
 
+- no bar on 2026-12-28 for ['VFV.TO', 'XIU.TO', 'XEQT.TO', 'ZAG.TO'] (holiday on that exchange, or stale data)
 - Alpaca paper keys not set: GitHub secret IA_ALPACA_PAPER_KEY_ID is not set (repository Settings → Secrets → Actions)
 
 ## Checks
 
 - Clock-guard violations: 0
-- No-look-ahead proof (truncate, cut 2026-12-23, 287 messages): identical
-- No-look-ahead proof (scramble, cut 2026-12-23, 287 messages): identical
+- No-look-ahead proof (truncate, cut 2026-12-24, 297 messages): identical
+- No-look-ahead proof (scramble, cut 2026-12-24, 297 messages): identical
 
 ## Variants (paper period to date)
 
@@ -34,13 +35,13 @@ Run 2026-12-26T03:24:43.749468+00:00 · data snapshot `20261226T032443Z` · SHA-
 
 | Challenger vs lab | Days | Trades | Decision | Why |
 |---|---:|---:|---|---|
-| lab_council | 36 | 0 | INSUFFICIENT_EVIDENCE | need >= 120 days and >= 30 trades; have 36 and 0 |
-| lab_no_ev | 36 | 1 | INSUFFICIENT_EVIDENCE | need >= 120 days and >= 30 trades; have 36 and 1 |
-| lab_swing | 36 | 0 | INSUFFICIENT_EVIDENCE | need >= 120 days and >= 30 trades; have 36 and 0 |
-| lab_atr_target | 36 | 1 | INSUFFICIENT_EVIDENCE | need >= 120 days and >= 30 trades; have 36 and 1 |
-| lab_wide_stop | 36 | 0 | INSUFFICIENT_EVIDENCE | need >= 120 days and >= 30 trades; have 36 and 0 |
-| lab_calibrated | 36 | 0 | INSUFFICIENT_EVIDENCE | need >= 120 days and >= 30 trades; have 36 and 0 |
-| lab_usd_cash | 36 | 0 | INSUFFICIENT_EVIDENCE | need >= 120 days and >= 30 trades; have 36 and 0 |
+| lab_council | 37 | 0 | INSUFFICIENT_EVIDENCE | need >= 120 days and >= 30 trades; have 37 and 0 |
+| lab_no_ev | 37 | 1 | INSUFFICIENT_EVIDENCE | need >= 120 days and >= 30 trades; have 37 and 1 |
+| lab_swing | 37 | 0 | INSUFFICIENT_EVIDENCE | need >= 120 days and >= 30 trades; have 37 and 0 |
+| lab_atr_target | 37 | 1 | INSUFFICIENT_EVIDENCE | need >= 120 days and >= 30 trades; have 37 and 1 |
+| lab_wide_stop | 37 | 0 | INSUFFICIENT_EVIDENCE | need >= 120 days and >= 30 trades; have 37 and 0 |
+| lab_calibrated | 37 | 0 | INSUFFICIENT_EVIDENCE | need >= 120 days and >= 30 trades; have 37 and 0 |
+| lab_usd_cash | 37 | 0 | INSUFFICIENT_EVIDENCE | need >= 120 days and >= 30 trades; have 37 and 0 |
 
 ## Webull sandbox mirror
 
@@ -53,6 +54,6 @@ Run 2026-12-26T03:24:43.749468+00:00 · data snapshot `20261226T032443Z` · SHA-
 
 ## Webull ticket (manual entry via the Claude connector)
 
-- ENTER: 0 order(s), hash `4fa5db9ca410`; see tickets/latest.md
+- ENTER: 0 order(s), hash `f9c5825e3829`; see tickets/latest.md
 
 > Paper only. Nothing here is evidence of future profit; promotions need your approval.
