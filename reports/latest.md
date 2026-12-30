@@ -1,31 +1,30 @@
-# Paper trading report: 2026-12-28
+# Paper trading report: 2026-12-29
 
-Run 2026-12-29T04:59:08.757478+00:00 · data snapshot `20261229T045908Z` · SHA-256 `67d3cb3919ff3afc…`
+Run 2026-12-30T03:45:34.111962+00:00 · data snapshot `20261230T034534Z` · SHA-256 `5a11cdda332006eb…`
 
 ## Needs your attention
 
-- no bar on 2026-12-28 for ['VFV.TO', 'XIU.TO', 'XEQT.TO', 'ZAG.TO'] (holiday on that exchange, or stale data)
 - Alpaca paper keys not set: GitHub secret IA_ALPACA_PAPER_KEY_ID is not set (repository Settings → Secrets → Actions)
 
 ## Checks
 
 - Clock-guard violations: 0
-- No-look-ahead proof (truncate, cut 2026-12-24, 297 messages): identical
-- No-look-ahead proof (scramble, cut 2026-12-24, 297 messages): identical
+- No-look-ahead proof (truncate, cut 2026-12-28, 303 messages): identical
+- No-look-ahead proof (scramble, cut 2026-12-28, 303 messages): identical
 
 ## Variants (paper period to date)
 
 | Variant | Role | Return | VFV (total return) | Max DD | Closed | Win | Expectancy (90% interval) | Next-session orders |
 |---|---|---:|---:|---:|---:|---:|---|---|
-| champion | champion | +0.00% | -0.53% | 0.0% | 0 | – | – | none |
-| lab | lab | +0.00% | -0.53% | 0.0% | 0 | – | – | none |
-| lab_council | challenger | +0.00% | -0.53% | 0.0% | 0 | – | – | none |
-| lab_no_ev | challenger | -0.03% | -0.53% | 0.0% | 1 | +0.00% | -0.19R | none |
-| lab_swing | challenger | +0.00% | -0.53% | 0.0% | 0 | – | – | none |
-| lab_atr_target | challenger | -0.30% | -0.53% | 0.3% | 1 | +0.00% | -1.07R | none |
-| lab_wide_stop | challenger | +0.00% | -0.53% | 0.0% | 0 | – | – | none |
-| lab_calibrated | challenger | +0.00% | -0.53% | 0.0% | 0 | – | – | none |
-| lab_usd_cash | challenger | +0.00% | -0.53% | 0.0% | 0 | – | – | none |
+| champion | champion | +0.00% | -0.59% | 0.0% | 0 | – | – | none |
+| lab | lab | +0.00% | -0.59% | 0.0% | 0 | – | – | none |
+| lab_council | challenger | +0.00% | -0.59% | 0.0% | 0 | – | – | none |
+| lab_no_ev | challenger | -0.03% | -0.59% | 0.0% | 1 | +0.00% | -0.19R | none |
+| lab_swing | challenger | +0.00% | -0.59% | 0.0% | 0 | – | – | none |
+| lab_atr_target | challenger | -0.30% | -0.59% | 0.3% | 1 | +0.00% | -1.07R | none |
+| lab_wide_stop | challenger | +0.00% | -0.59% | 0.0% | 0 | – | – | none |
+| lab_calibrated | challenger | +0.00% | -0.59% | 0.0% | 0 | – | – | none |
+| lab_usd_cash | challenger | +0.00% | -0.59% | 0.0% | 0 | – | – | none |
 
 ## Learning
 
@@ -35,13 +34,13 @@ Run 2026-12-29T04:59:08.757478+00:00 · data snapshot `20261229T045908Z` · SHA-
 
 | Challenger vs lab | Days | Trades | Decision | Why |
 |---|---:|---:|---|---|
-| lab_council | 37 | 0 | INSUFFICIENT_EVIDENCE | need >= 120 days and >= 30 trades; have 37 and 0 |
-| lab_no_ev | 37 | 1 | INSUFFICIENT_EVIDENCE | need >= 120 days and >= 30 trades; have 37 and 1 |
-| lab_swing | 37 | 0 | INSUFFICIENT_EVIDENCE | need >= 120 days and >= 30 trades; have 37 and 0 |
-| lab_atr_target | 37 | 1 | INSUFFICIENT_EVIDENCE | need >= 120 days and >= 30 trades; have 37 and 1 |
-| lab_wide_stop | 37 | 0 | INSUFFICIENT_EVIDENCE | need >= 120 days and >= 30 trades; have 37 and 0 |
-| lab_calibrated | 37 | 0 | INSUFFICIENT_EVIDENCE | need >= 120 days and >= 30 trades; have 37 and 0 |
-| lab_usd_cash | 37 | 0 | INSUFFICIENT_EVIDENCE | need >= 120 days and >= 30 trades; have 37 and 0 |
+| lab_council | 38 | 0 | INSUFFICIENT_EVIDENCE | need >= 120 days and >= 30 trades; have 38 and 0 |
+| lab_no_ev | 38 | 1 | INSUFFICIENT_EVIDENCE | need >= 120 days and >= 30 trades; have 38 and 1 |
+| lab_swing | 38 | 0 | INSUFFICIENT_EVIDENCE | need >= 120 days and >= 30 trades; have 38 and 0 |
+| lab_atr_target | 38 | 1 | INSUFFICIENT_EVIDENCE | need >= 120 days and >= 30 trades; have 38 and 1 |
+| lab_wide_stop | 38 | 0 | INSUFFICIENT_EVIDENCE | need >= 120 days and >= 30 trades; have 38 and 0 |
+| lab_calibrated | 38 | 0 | INSUFFICIENT_EVIDENCE | need >= 120 days and >= 30 trades; have 38 and 0 |
+| lab_usd_cash | 38 | 0 | INSUFFICIENT_EVIDENCE | need >= 120 days and >= 30 trades; have 38 and 0 |
 
 ## Webull sandbox mirror
 
@@ -54,6 +53,6 @@ Run 2026-12-29T04:59:08.757478+00:00 · data snapshot `20261229T045908Z` · SHA-
 
 ## Webull ticket (manual entry via the Claude connector)
 
-- ENTER: 0 order(s), hash `f9c5825e3829`; see tickets/latest.md
+- ENTER: 0 order(s), hash `39685bf9881f`; see tickets/latest.md
 
 > Paper only. Nothing here is evidence of future profit; promotions need your approval.
