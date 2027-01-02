@@ -1,8 +1,8 @@
 {
  "decision_day": "2026-12-31",
- "run_at": "2027-01-01T04:04:35.642008+00:00",
- "snapshot": "20270101T040435Z",
- "snapshot_sha256": "bbb84e8a7517ab54a6f813a9611f1e23c01c82c182d0956ebecf3e24a6e8df3a",
+ "run_at": "2027-01-02T03:42:36.480353+00:00",
+ "snapshot": "20270102T034236Z",
+ "snapshot_sha256": "e02bf61ac12e8a34391a5a7108037cdba88bc046808f1818a81d84d638384e5a",
  "attention": [
   "Alpaca paper keys not set: GitHub secret IA_ALPACA_PAPER_KEY_ID is not set (repository Settings \u2192 Secrets \u2192 Actions)"
  ],
@@ -168,7 +168,7 @@
      "instrument_id": "ZAG.TO",
      "side": "BUY",
      "quantity": "185",
-     "limit_price": "13.45"
+     "limit_price": "13.46"
     }
    ]
   },

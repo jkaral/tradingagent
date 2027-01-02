@@ -1,6 +1,6 @@
 # Paper trading report: 2026-12-31
 
-Run 2027-01-01T04:04:35.642008+00:00 · data snapshot `20270101T040435Z` · SHA-256 `bbb84e8a7517ab54…`
+Run 2027-01-02T03:42:36.480353+00:00 · data snapshot `20270102T034236Z` · SHA-256 `e02bf61ac12e8a34…`
 
 ## Needs your attention
 
@@ -19,7 +19,7 @@ Run 2027-01-01T04:04:35.642008+00:00 · data snapshot `20270101T040435Z` · SHA-
 | champion | champion | +0.00% | -1.90% | 0.0% | 0 | – | – | none |
 | lab | lab | +0.00% | -1.90% | 0.0% | 0 | – | – | none |
 | lab_council | challenger | +0.00% | -1.90% | 0.0% | 0 | – | – | none |
-| lab_no_ev | challenger | -0.03% | -1.90% | 0.0% | 1 | +0.00% | -0.19R | BUY 185 ZAG.TO @ 13.45 |
+| lab_no_ev | challenger | -0.03% | -1.90% | 0.0% | 1 | +0.00% | -0.19R | BUY 185 ZAG.TO @ 13.46 |
 | lab_swing | challenger | +0.00% | -1.90% | 0.0% | 0 | – | – | none |
 | lab_atr_target | challenger | -0.30% | -1.90% | 0.3% | 1 | +0.00% | -1.07R | none |
 | lab_wide_stop | challenger | +0.00% | -1.90% | 0.0% | 0 | – | – | none |
